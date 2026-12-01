@@ -6,3 +6,4 @@
 - `examples/optional`, a wrapper module for libraries that keep this crate behind an optional feature.
 - `copy_nonoverlapping_at_most` and `copy_at_most`, a copy of at most `MAX` elements (`MAX` up to 4) with no loop
   and no call.
+- `all_eq`, a check that every element of a slice equals one value.

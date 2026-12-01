@@ -5,14 +5,14 @@
 
 #[cfg(feature = "tinyslice")]
 pub(crate) use tinyslice::{
-    contains, copy_at_most, copy_from_slice, copy_nonoverlapping, copy_nonoverlapping_at_most,
-    copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_nonoverlapping,
+    copy_nonoverlapping_at_most, copy_uninit, eq, fill,
 };
 
 #[cfg(not(feature = "tinyslice"))]
 pub(crate) use standard::{
-    contains, copy_at_most, copy_from_slice, copy_nonoverlapping, copy_nonoverlapping_at_most,
-    copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_nonoverlapping,
+    copy_nonoverlapping_at_most, copy_uninit, eq, fill,
 };
 
 #[cfg(not(feature = "tinyslice"))]
@@ -67,6 +67,11 @@ mod standard {
     #[inline(always)]
     pub(crate) fn eq(a: &[u8], b: &[u8]) -> bool {
         a == b
+    }
+
+    #[inline(always)]
+    pub(crate) fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool {
+        s.iter().all(|x| *x == v)
     }
 
     #[inline(always)]

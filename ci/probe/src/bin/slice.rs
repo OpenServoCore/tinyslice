@@ -157,6 +157,21 @@ pub unsafe extern "C" fn cap_safe_u8_4(d: *mut u8, dn: usize, s: *const u8, sn: 
     tinyslice::copy_at_most::<u8, 4>(d, s)
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn all_eq_u8(p: *const u8, n: usize, v: u8) -> bool {
+    tinyslice::all_eq(unsafe { core::slice::from_raw_parts(p, n) }, v)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn all_eq_i16(p: *const i16, n: usize, v: i16) -> bool {
+    tinyslice::all_eq(unsafe { core::slice::from_raw_parts(p, n) }, v)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn all_eq_u32(p: *const u32, n: usize, v: u32) -> bool {
+    tinyslice::all_eq(unsafe { core::slice::from_raw_parts(p, n) }, v)
+}
+
 /// Both slices cut to the same run-time length: no length check remains.
 #[no_mangle]
 pub unsafe extern "C" fn same_len_any(d: *mut u16, s: *const u16, n: usize) {
@@ -267,4 +282,7 @@ probe::keep!(
     cap_u32_4_k4,
     cap_u32_4_k5,
     cap_safe_u8_4,
+    all_eq_u8,
+    all_eq_i16,
+    all_eq_u32,
 );

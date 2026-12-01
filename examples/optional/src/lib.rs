@@ -85,6 +85,20 @@ mod tests {
     }
 
     #[test]
+    fn all_eq() {
+        for n in 0..=6 {
+            let mut s = [0i16; 6];
+            assert!(slice::all_eq(&s[..n], 0));
+            assert_eq!(slice::all_eq(&s[..n], 1), n == 0);
+            for i in 0..n {
+                s[i] = 3;
+                assert!(!slice::all_eq(&s[..n], 0));
+                s[i] = 0;
+            }
+        }
+    }
+
+    #[test]
     fn fill() {
         for n in 0..=8 {
             let mut buf = [0x11u16; 10];
