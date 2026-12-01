@@ -12,3 +12,5 @@
   call.
 - `write_le_bytes`, `read_le_bytes`, `put_le_bytes` and `get_le_bytes`, a store and a load of up to 4 little-endian
   bytes of a `u32` at any address, with no loop and no call.
+- `ring_array`, a read of up to 4 bytes of a ring buffer from any index, wrapping past its end, with no loop, no
+  call and no panic.

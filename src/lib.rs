@@ -400,5 +400,51 @@ pub fn get_le_bytes(src: &[u8]) -> u32 {
     unsafe { read_le_bytes(src.as_ptr(), src.len()) }
 }
 
+/// Returns the `N` bytes of the ring buffer `ring` from index `at`, wrapping
+/// past its end, with no loop and no call.
+///
+/// Byte `i` is `ring[(at + i) & (ring.len() - 1)]`, so for a length that is
+/// a power of two the index wraps as `% ring.len()` would. `N` is at most 4,
+/// and a larger one fails to compile:
+///
+/// ```compile_fail
+/// let ring = [0u8; 8];
+/// let _: [u8; 5] = tinyslice::ring_array(&ring, 6);
+/// ```
+///
+/// It never panics. A masked index is inside the ring whatever its length,
+/// and an empty ring gives zeros. The code is one test for the empty ring and
+/// one masked index and one byte load per byte. On a ring of constant length
+/// the test folds away.
+#[inline(always)]
+pub fn ring_array<const N: usize>(ring: &[u8], at: usize) -> [u8; N] {
+    let () = Cap::<N>::OK;
+    let mut out = [0u8; N];
+    if ring.is_empty() {
+        return out;
+    }
+    let mask = ring.len() - 1;
+    let p = ring.as_ptr();
+    // A checked index leaves one bounds check per byte on a ring of run-time
+    // length, since the optimizer does not always see that the masked index
+    // is below the length.
+    // SAFETY: `(at + i) & mask <= mask < ring.len()`.
+    let byte = |i: usize| unsafe { *p.add(at.wrapping_add(i) & mask) };
+    // Written out for the same reason as the capped copy.
+    if let Some(x) = out.get_mut(0) {
+        *x = byte(0);
+    }
+    if let Some(x) = out.get_mut(1) {
+        *x = byte(1);
+    }
+    if let Some(x) = out.get_mut(2) {
+        *x = byte(2);
+    }
+    if let Some(x) = out.get_mut(3) {
+        *x = byte(3);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests;

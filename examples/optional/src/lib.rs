@@ -160,6 +160,17 @@ mod tests {
     }
 
     #[test]
+    fn ring_array() {
+        let ring: Vec<u8> = values(8, |i| i as u8 + 10);
+        for at in 0..20 {
+            let want: [u8; 4] = core::array::from_fn(|i| ring[(at + i) % 8]);
+            assert_eq!(slice::ring_array::<4>(&ring, at), want);
+            assert_eq!(slice::ring_array::<2>(&ring, at), [want[0], want[1]]);
+        }
+        assert_eq!(slice::ring_array::<3>(&[], 5), [0; 3]);
+    }
+
+    #[test]
     fn all_eq() {
         for n in 0..=6 {
             let mut s = [0i16; 6];
