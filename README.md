@@ -139,13 +139,6 @@ Often the smallest copy is no copy:
 A hand-written copy or fill loop does not stay a loop. The compiler recognizes it and turns it into a call to
 `memcpy` or `memset`, unless something else in the loop body stops it.
 
-## Status
-
-Nothing is published on crates.io yet. The crate can be used as a git dependency.
-
-The CI runs the host tests, Miri, the copy-paste example with its feature on and off, a check of the generated
-code on riscv32imc with fat LTO at `opt-level = 3` and `"s"`, and the oldest supported Rust.
-
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at the
