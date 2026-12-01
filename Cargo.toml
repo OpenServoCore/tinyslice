@@ -11,3 +11,6 @@ keywords = ["slice", "memcpy", "no_std", "embedded"]
 categories = ["embedded", "no-std"]
 publish = false
 include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
+
+[workspace]
+members = ["examples/optional"]

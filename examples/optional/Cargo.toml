@@ -1,0 +1,15 @@
+# A library that uses tinyslice behind its own optional feature. src/slice.rs
+# is meant to be copied into such a library as it stands.
+[package]
+name = "tinyslice-optional-example"
+version = "0.0.0"
+edition = "2021"
+# The standard form of copy_uninit, write_copy_of_slice, needs 1.93.
+rust-version = "1.93"
+publish = false
+
+[dependencies]
+tinyslice = { path = "../..", optional = true }
+
+[features]
+tinyslice = ["dep:tinyslice"]

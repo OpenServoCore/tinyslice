@@ -1,0 +1,83 @@
+//! A library with an optional `tinyslice` feature. It holds no code of its
+//! own beyond tests of `slice.rs`, which run with the feature on and off.
+#![no_std]
+
+mod slice;
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use core::mem::MaybeUninit;
+    use std::vec::Vec;
+
+    use crate::slice;
+
+    fn values<T: Copy>(n: usize, make: impl Fn(usize) -> T) -> Vec<T> {
+        (0..n).map(make).collect()
+    }
+
+    fn copies<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+        for n in 0..=8 {
+            let src = values(n, make);
+            let mut dst = values(n + 2, |i| make(i + 100));
+            let before = dst.clone();
+            slice::copy_from_slice(&mut dst[..n], &src);
+            assert_eq!(&dst[..n], &src[..]);
+            assert_eq!(&dst[n..], &before[n..]);
+
+            let mut raw: Vec<MaybeUninit<T>> = (0..n).map(|_| MaybeUninit::uninit()).collect();
+            assert_eq!(slice::copy_uninit(&mut raw, &src), &src[..]);
+
+            let mut out = values(n, |i| make(i + 50));
+            unsafe { slice::copy_nonoverlapping(src.as_ptr(), out.as_mut_ptr(), n) };
+            assert_eq!(out, src);
+        }
+    }
+
+    #[test]
+    fn copy_forms() {
+        copies(|i| i as u8);
+        copies(|i| i as u16);
+        copies(|i| i as u32);
+    }
+
+    #[test]
+    #[should_panic]
+    fn copy_from_slice_length_mismatch() {
+        slice::copy_from_slice(&mut [0u8; 3], &[1, 2]);
+    }
+
+    #[test]
+    #[should_panic]
+    fn copy_uninit_length_mismatch() {
+        let mut raw = [MaybeUninit::<u16>::uninit(); 2];
+        slice::copy_uninit(&mut raw, &[1, 2, 3]);
+    }
+
+    #[test]
+    fn fill() {
+        for n in 0..=8 {
+            let mut buf = [0x11u16; 10];
+            slice::fill(&mut buf[..n], 0xBEEF);
+            assert!(buf[..n].iter().all(|&x| x == 0xBEEF));
+            assert!(buf[n..].iter().all(|&x| x == 0x11));
+        }
+    }
+
+    #[test]
+    fn eq_and_contains() {
+        let a = [1u8, 2, 3, 4, 5, 6];
+        for n in 0..=a.len() {
+            assert!(slice::eq(&a[..n], &a[..n]));
+            if n > 0 {
+                assert!(!slice::eq(&a[..n], &a[..n - 1]));
+                let mut b = a;
+                b[n - 1] = 0;
+                assert!(!slice::eq(&a[..n], &b[..n]));
+            }
+            assert_eq!(slice::contains(&a[..n], 4), n >= 4);
+            assert!(!slice::contains(&a[..n], 9));
+        }
+    }
+}
