@@ -140,6 +140,26 @@ mod tests {
     }
 
     #[test]
+    fn le_bytes() {
+        let v = 0x0403_0201u32;
+        for n in 0..=6 {
+            let k = n.min(4);
+            let mut buf = [0xEEu8; 8];
+            assert_eq!(slice::put_le_bytes(&mut buf[1..1 + n], v), k);
+            assert_eq!(&buf[1..1 + k], &v.to_le_bytes()[..k]);
+            assert!(buf[1 + k..].iter().all(|&b| b == 0xEE));
+            let low = if k == 4 { v } else { v & ((1 << (8 * k)) - 1) };
+            assert_eq!(slice::get_le_bytes(&buf[1..1 + n]), low);
+
+            let mut out = [0xEEu8; 8];
+            unsafe { slice::write_le_bytes(out.as_mut_ptr().add(3), v, n) };
+            assert_eq!(&out[3..3 + k], &v.to_le_bytes()[..k]);
+            assert!(out[3 + k..].iter().all(|&b| b == 0xEE));
+            assert_eq!(unsafe { slice::read_le_bytes(out.as_ptr().add(3), n) }, low);
+        }
+    }
+
+    #[test]
     fn all_eq() {
         for n in 0..=6 {
             let mut s = [0i16; 6];

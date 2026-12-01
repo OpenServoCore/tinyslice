@@ -7,12 +7,14 @@
 pub(crate) use tinyslice::{
     all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
     copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
+    get_le_bytes, put_le_bytes, read_le_bytes, write_le_bytes,
 };
 
 #[cfg(not(feature = "tinyslice"))]
 pub(crate) use standard::{
     all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
     copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
+    get_le_bytes, put_le_bytes, read_le_bytes, write_le_bytes,
 };
 
 #[cfg(not(feature = "tinyslice"))]
@@ -103,6 +105,35 @@ mod standard {
     #[inline(always)]
     pub(crate) fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool {
         s.iter().all(|x| *x == v)
+    }
+
+    #[inline(always)]
+    pub(crate) unsafe fn write_le_bytes(dst: *mut u8, v: u32, n: usize) {
+        // SAFETY: forwarded, for `min(n, 4)` bytes.
+        unsafe { core::ptr::copy_nonoverlapping(v.to_le_bytes().as_ptr(), dst, n.min(4)) }
+    }
+
+    #[inline(always)]
+    pub(crate) unsafe fn read_le_bytes(src: *const u8, n: usize) -> u32 {
+        let mut b = [0u8; 4];
+        // SAFETY: forwarded, for `min(n, 4)` bytes.
+        unsafe { core::ptr::copy_nonoverlapping(src, b.as_mut_ptr(), n.min(4)) };
+        u32::from_le_bytes(b)
+    }
+
+    #[inline(always)]
+    pub(crate) fn put_le_bytes(dst: &mut [u8], v: u32) -> usize {
+        let n = dst.len().min(4);
+        dst[..n].copy_from_slice(&v.to_le_bytes()[..n]);
+        n
+    }
+
+    #[inline(always)]
+    pub(crate) fn get_le_bytes(src: &[u8]) -> u32 {
+        let n = src.len().min(4);
+        let mut b = [0u8; 4];
+        b[..n].copy_from_slice(&src[..n]);
+        u32::from_le_bytes(b)
     }
 
     #[inline(always)]

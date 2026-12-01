@@ -310,5 +310,95 @@ pub fn contains(haystack: &[u8], byte: u8) -> bool {
     false
 }
 
+/// Writes the first `min(n, 4)` bytes of `v.to_le_bytes()` at `dst`, with no
+/// loop and no call.
+///
+/// The bytes are stored in address order from the value in a register,
+/// shifted down one byte at a time, so `dst` needs no alignment. Where the
+/// compiler knows the alignment of `dst` it may join the bytes into wider
+/// stores.
+///
+/// # Safety
+///
+/// `dst` is valid for writes of `min(n, 4)` bytes.
+#[inline(always)]
+pub unsafe fn write_le_bytes(dst: *mut u8, v: u32, n: usize) {
+    // Plain stores: with the bytes in a register there is no copy for the
+    // compiler to turn into `memcpy`, and volatile stores would keep two
+    // bytes at an aligned address from joining into one store.
+    unsafe {
+        if n == 0 {
+            return;
+        }
+        dst.write(v as u8);
+        if n == 1 {
+            return;
+        }
+        dst.add(1).write((v >> 8) as u8);
+        if n == 2 {
+            return;
+        }
+        dst.add(2).write((v >> 16) as u8);
+        if n == 3 {
+            return;
+        }
+        dst.add(3).write((v >> 24) as u8);
+    }
+}
+
+/// Reads `min(n, 4)` bytes at `src` as the low bytes of a little-endian
+/// `u32`, with no loop and no call. The bytes above them are zero.
+///
+/// For `n` of 4 or more it returns `u32::from_le_bytes` of the first 4
+/// bytes. Each byte is one byte load, and `src` needs no alignment.
+///
+/// # Safety
+///
+/// `src` is valid for reads of `min(n, 4)` bytes.
+#[inline(always)]
+pub unsafe fn read_le_bytes(src: *const u8, n: usize) -> u32 {
+    unsafe {
+        if n == 0 {
+            return 0;
+        }
+        let mut v = src.read() as u32;
+        if n == 1 {
+            return v;
+        }
+        v |= (src.add(1).read() as u32) << 8;
+        if n == 2 {
+            return v;
+        }
+        v |= (src.add(2).read() as u32) << 16;
+        if n == 3 {
+            return v;
+        }
+        v | (src.add(3).read() as u32) << 24
+    }
+}
+
+/// Copies the first `min(dst.len(), 4)` bytes of `v.to_le_bytes()` into
+/// `dst` and returns that count.
+///
+/// The store is the one of [`write_le_bytes`]. It never panics. The bytes of
+/// `dst` past the count keep their values.
+#[inline(always)]
+pub fn put_le_bytes(dst: &mut [u8], v: u32) -> usize {
+    let n = if dst.len() < 4 { dst.len() } else { 4 };
+    // SAFETY: `n` is inside `dst`.
+    unsafe { write_le_bytes(dst.as_mut_ptr(), v, n) };
+    n
+}
+
+/// Returns the first `min(src.len(), 4)` bytes of `src` as the low bytes of
+/// a little-endian `u32`. The bytes above them are zero.
+///
+/// The load is the one of [`read_le_bytes`]. It never panics.
+#[inline(always)]
+pub fn get_le_bytes(src: &[u8]) -> u32 {
+    // SAFETY: `read_le_bytes` reads at most `src.len()` bytes.
+    unsafe { read_le_bytes(src.as_ptr(), src.len()) }
+}
+
 #[cfg(test)]
 mod tests;

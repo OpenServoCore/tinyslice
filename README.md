@@ -20,6 +20,10 @@ The routines that serve the longer slices are the program's own choice. The
 | `fn copy_from_split<T: Copy>(dst: &mut [T], head: &[T], tail: &[T])` | `<[T]>::copy_from_slice` on the two parts of `dst.split_at_mut(head.len())` |
 | `fn copy_to_split<T: Copy>(head: &mut [T], tail: &mut [T], src: &[T])` | `<[T]>::copy_from_slice` from the two parts of `src.split_at(head.len())` |
 | `fn copy_from_split_at_most<T: Copy, const MAX: usize>(dst: &mut [T], head: &[T], tail: &[T]) -> usize` | `copy_at_most` from the two parts in order, capped at `MAX` in all |
+| `unsafe fn write_le_bytes(dst: *mut u8, v: u32, n: usize)` | `core::ptr::copy_nonoverlapping` of the first `min(n, 4)` bytes of `v.to_le_bytes()` |
+| `unsafe fn read_le_bytes(src: *const u8, n: usize) -> u32` | `u32::from_le_bytes` of `min(n, 4)` bytes, zero above them |
+| `fn put_le_bytes(dst: &mut [u8], v: u32) -> usize` | `<[u8]>::copy_from_slice` of `v.to_le_bytes()` on the shorter prefix |
+| `fn get_le_bytes(src: &[u8]) -> u32` | `u32::from_le_bytes` of the first `min(src.len(), 4)` bytes, zero above them |
 | `fn fill<T: Copy>(dst: &mut [T], value: T)` | `<[T]>::fill` |
 | `fn eq(a: &[u8], b: &[u8]) -> bool` | `a == b` |
 | `fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool` | `s.iter().all(\|x\| *x == v)` |
@@ -66,6 +70,15 @@ is meant for code that may call `memcpy`.
 end of `dst`. It returns the count, `min(dst.len(), head.len() + tail.len(), MAX)`, and never panics. Each part is
 copied by the chain of `copy_nonoverlapping_at_most`, so there is no loop and no call, and the code holds up to
 `MAX` copies for each part. It suits a word gathered from the two ends of a ring buffer.
+
+`write_le_bytes` stores the first `min(n, 4)` bytes of `v.to_le_bytes()` at any address, and `read_le_bytes` reads
+`min(n, 4)` bytes into the low bytes of a `u32`. `put_le_bytes` and `get_le_bytes` are the safe forms. They take
+the count from the slice length, return or use at most 4 bytes and never panic. The byte order is little-endian on
+every target, as with `to_le_bytes`. The bytes pass through a register shifted one byte at a time, so the code is a
+chain of byte stores or byte loads with no loop and no call, and nothing goes through the stack. The same store
+written as `to_le_bytes` and a slice copy of a run-time count becomes a call to `memcpy` or a copy through the
+stack. The accesses are plain, not volatile. Where the compiler knows the alignment of the address, it may join the
+bytes into one wider access.
 
 `eq` uses the same limit as the copy and calls `memcmp` or `bcmp` above it. `all_eq` and `contains` are plain loops
 at every length, with one load per element and no call. `<[u8]>::contains` goes through a word-at-a-time search in
