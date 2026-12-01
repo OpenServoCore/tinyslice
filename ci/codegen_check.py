@@ -16,7 +16,9 @@ opt-level 3 (`release`) and "s" (`release-s`), disassembles them and fails if:
   one cold tinyslice panic function, or anything from `core::fmt` is linked;
 - the capped copy, for any count, calls anything, loops, or makes other than
   `min(count, MAX)` loads and stores of the element's width in address order
-  (`MAX` of each for a run-time count).
+  (`MAX` of each for a run-time count);
+- `all_eq` calls anything, stores, or is other than one loop with one load of
+  the element's width.
 
 usage: codegen_check.py   (from the repository root; needs cargo and the
 llvm-tools component)
@@ -209,7 +211,7 @@ def check_slice(profile):
 
 
 def check_new_forms(where, funcs):
-    """Checks the capped copy."""
+    """Checks the capped copy and all_eq."""
     checked = 0
     for name in ("cap_safe_u8_4",):
         if name not in funcs:
@@ -237,6 +239,14 @@ def check_new_forms(where, funcs):
     no_calls(where, "cap_safe_u8_4", body)
     if accesses(body) != ([1] * 4, [1] * 4) or loops(body):
         fail(f"{where}: cap_safe_u8_4: accesses {accesses(body)}, {loops(body)} loops")
+
+    for ty, w in (("u8", 1), ("i16", 2), ("u32", 4)):
+        name = f"all_eq_{ty}"
+        body = funcs.get(name, [])
+        no_calls(where, name, body)
+        if accesses(body) != ([w], []) or loops(body) != 1:
+            fail(f"{where}: {name}: accesses {accesses(body)}, {loops(body)} loops, want one load of {w}")
+        checked += 1
 
     return checked
 

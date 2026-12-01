@@ -19,6 +19,7 @@ The routines that serve the longer slices are the program's own choice. The
 | `fn copy_at_most<T: Copy, const MAX: usize>(dst: &mut [T], src: &[T]) -> usize` | `<[T]>::copy_from_slice` on the shorter prefix, capped at `MAX` |
 | `fn fill<T: Copy>(dst: &mut [T], value: T)` | `<[T]>::fill` |
 | `fn eq(a: &[u8], b: &[u8]) -> bool` | `a == b` |
+| `fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool` | `s.iter().all(\|x\| *x == v)` |
 | `fn contains(haystack: &[u8], byte: u8) -> bool` | `<[u8]>::contains` |
 
 ```rust
@@ -26,7 +27,7 @@ let mut reply = [0u16; 3];
 tinyslice::copy_from_slice(&mut reply, &[1, 2, 3]);
 let mut word = [0u8; 4];
 assert_eq!(tinyslice::copy_at_most::<u8, 4>(&mut word, &[7, 8]), 2);
-assert_eq!(word, [7, 8, 0, 0]);
+assert!(tinyslice::all_eq(&word[2..], 0));
 assert!(tinyslice::contains(&[0x01, 0x05], 0x05));
 ```
 
@@ -53,8 +54,8 @@ elements, returns that count and never panics.
 `copy_nonoverlapping` uses the same chain with a cap of 3 for its counts of 0 to 3, so `copy_from_slice` and
 `copy_uninit` do too.
 
-`eq` uses the same limit as the copy and calls `memcmp` or `bcmp` above it. `contains` is a plain loop at every
-length, with one load per element and no call. `<[u8]>::contains` goes through a word-at-a-time search in
+`eq` uses the same limit as the copy and calls `memcmp` or `bcmp` above it. `all_eq` and `contains` are plain loops
+at every length, with one load per element and no call. `<[u8]>::contains` goes through a word-at-a-time search in
 `core` that is about 200 bytes of code.
 
 ## Measured on a CH32V006

@@ -5,8 +5,8 @@ use std::vec::Vec;
 use core::mem::MaybeUninit;
 
 use crate::{
-    contains, copy_at_most, copy_from_slice, copy_nonoverlapping, copy_nonoverlapping_at_most,
-    copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_nonoverlapping,
+    copy_nonoverlapping_at_most, copy_uninit, eq, fill,
 };
 
 const MAX_N: usize = if cfg!(miri) { 24 } else { 64 };
@@ -190,4 +190,25 @@ fn copy_at_most_copies_up_to_the_cap() {
     copy_at_most_every_cap(|i| i as u16);
     copy_at_most_every_cap(|i| (i as u32).wrapping_mul(0x0101_0101));
     copy_at_most_every_cap(|i| [i as u8, 0x5A, (i >> 3) as u8]);
+}
+
+fn all_eq_sweep<T: Copy + PartialEq + core::fmt::Debug>(v: T, other: T) {
+    for n in 0..=9 {
+        let mut s: Vec<T> = (0..n).map(|_| v).collect();
+        assert!(all_eq(&s, v), "n {n}");
+        assert_eq!(all_eq(&s, other), n == 0, "n {n}");
+        for i in 0..n {
+            s[i] = other;
+            assert_eq!(all_eq(&s, v), s.iter().all(|x| *x == v), "n {n} i {i}");
+            assert!(!all_eq(&s, v), "n {n} i {i}");
+            s[i] = v;
+        }
+    }
+}
+
+#[test]
+fn all_eq_matches_iter_all() {
+    all_eq_sweep(0xFFu8, 0xFE);
+    all_eq_sweep(0i16, -1);
+    all_eq_sweep(0x8000_0001u32, 1);
 }

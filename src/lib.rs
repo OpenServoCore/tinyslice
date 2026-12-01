@@ -201,6 +201,16 @@ pub fn eq(a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+/// Returns `true` when every element of `s` equals `v`. An empty slice gives
+/// `true`.
+///
+/// The scan is a plain loop with one load per element and no call.
+#[inline]
+pub fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool {
+    // An explicit loop with an early return is larger than this form.
+    !s.iter().any(|x| *x != v)
+}
+
 /// Returns `true` when `haystack` holds `byte`.
 ///
 /// The search is a plain byte loop. `<[u8]>::contains` goes through the
