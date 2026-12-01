@@ -5,14 +5,14 @@
 
 #[cfg(feature = "tinyslice")]
 pub(crate) use tinyslice::{
-    all_eq, contains, copy_at_most, copy_from_slice, copy_nonoverlapping,
-    copy_nonoverlapping_at_most, copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_nonoverlapping,
+    copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
 };
 
 #[cfg(not(feature = "tinyslice"))]
 pub(crate) use standard::{
-    all_eq, contains, copy_at_most, copy_from_slice, copy_nonoverlapping,
-    copy_nonoverlapping_at_most, copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_nonoverlapping,
+    copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
 };
 
 #[cfg(not(feature = "tinyslice"))]
@@ -44,6 +44,20 @@ mod standard {
         let n = dst.len().min(src.len()).min(MAX);
         dst[..n].copy_from_slice(&src[..n]);
         n
+    }
+
+    #[inline(always)]
+    pub(crate) fn copy_from_split<T: Copy>(dst: &mut [T], head: &[T], tail: &[T]) {
+        let (a, b) = dst.split_at_mut(head.len());
+        a.copy_from_slice(head);
+        b.copy_from_slice(tail);
+    }
+
+    #[inline(always)]
+    pub(crate) fn copy_to_split<T: Copy>(head: &mut [T], tail: &mut [T], src: &[T]) {
+        let (a, b) = src.split_at(head.len());
+        head.copy_from_slice(a);
+        tail.copy_from_slice(b);
     }
 
     #[inline(always)]

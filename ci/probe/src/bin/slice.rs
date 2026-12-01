@@ -172,6 +172,37 @@ pub unsafe extern "C" fn all_eq_u32(p: *const u32, n: usize, v: u32) -> bool {
     tinyslice::all_eq(unsafe { core::slice::from_raw_parts(p, n) }, v)
 }
 
+/// The whole cut to the sum of the parts: no length check remains.
+#[no_mangle]
+pub unsafe extern "C" fn split_from_same(
+    d: *mut u8,
+    h: *const u8,
+    hn: usize,
+    t: *const u8,
+    tn: usize,
+) {
+    let (d, h, t) = unsafe {
+        (
+            core::slice::from_raw_parts_mut(d, hn + tn),
+            core::slice::from_raw_parts(h, hn),
+            core::slice::from_raw_parts(t, tn),
+        )
+    };
+    tinyslice::copy_from_split(d, h, t)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn split_to_same(h: *mut u8, hn: usize, t: *mut u8, tn: usize, s: *const u8) {
+    let (h, t, s) = unsafe {
+        (
+            core::slice::from_raw_parts_mut(h, hn),
+            core::slice::from_raw_parts_mut(t, tn),
+            core::slice::from_raw_parts(s, hn + tn),
+        )
+    };
+    tinyslice::copy_to_split(h, t, s)
+}
+
 /// Both slices cut to the same run-time length: no length check remains.
 #[no_mangle]
 pub unsafe extern "C" fn same_len_any(d: *mut u16, s: *const u16, n: usize) {
@@ -285,4 +316,6 @@ probe::keep!(
     all_eq_u8,
     all_eq_i16,
     all_eq_u32,
+    split_from_same,
+    split_to_same,
 );

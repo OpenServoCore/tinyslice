@@ -146,6 +146,61 @@ pub fn copy_uninit<'a, T: Copy>(dst: &'a mut [MaybeUninit<T>], src: &[T]) -> &'a
     }
 }
 
+/// Copies `head` and then `tail` into `dst`.
+///
+/// Each part is copied as in [`copy_nonoverlapping`], so a part of 0 to 3
+/// elements makes no call and a longer one calls `memcpy`.
+///
+/// # Panics
+///
+/// Panics when `head.len() + tail.len()` is not `dst.len()`, with the same
+/// constant message as [`copy_from_slice`].
+#[inline(always)]
+pub fn copy_from_split<T: Copy>(dst: &mut [T], head: &[T], tail: &[T]) {
+    if split_mismatch::<T>(dst.len(), head.len(), tail.len()) {
+        len_mismatch();
+    }
+    let d = dst.as_mut_ptr();
+    // SAFETY: the two parts tile `dst`, and a `&mut` slice never overlaps a
+    // `&` slice.
+    unsafe {
+        copy_nonoverlapping(head.as_ptr(), d, head.len());
+        copy_nonoverlapping(tail.as_ptr(), d.add(head.len()), tail.len());
+    }
+}
+
+/// Copies the first `head.len()` elements of `src` into `head` and the rest
+/// into `tail`.
+///
+/// Each part is copied as in [`copy_nonoverlapping`].
+///
+/// # Panics
+///
+/// Panics when `head.len() + tail.len()` is not `src.len()`, with the same
+/// constant message as [`copy_from_slice`].
+#[inline(always)]
+pub fn copy_to_split<T: Copy>(head: &mut [T], tail: &mut [T], src: &[T]) {
+    if split_mismatch::<T>(src.len(), head.len(), tail.len()) {
+        len_mismatch();
+    }
+    let s = src.as_ptr();
+    // SAFETY: the two parts tile `src`, and a `&mut` slice never overlaps a
+    // `&` slice.
+    unsafe {
+        copy_nonoverlapping(s, head.as_mut_ptr(), head.len());
+        copy_nonoverlapping(s.add(head.len()), tail.as_mut_ptr(), tail.len());
+    }
+}
+
+// A wrapping sum folds away when the caller cuts the whole to the sum, and
+// `checked_sub` does not. Only a zero-sized `T` can have parts whose sum
+// overflows, so the overflow test folds away for every other type.
+#[inline(always)]
+fn split_mismatch<T>(whole: usize, head: usize, tail: usize) -> bool {
+    head.wrapping_add(tail) != whole
+        || (core::mem::size_of::<T>() == 0 && head.checked_add(tail).is_none())
+}
+
 #[cold]
 #[inline(never)]
 fn len_mismatch() -> ! {

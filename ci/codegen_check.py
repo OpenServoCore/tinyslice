@@ -18,7 +18,9 @@ opt-level 3 (`release`) and "s" (`release-s`), disassembles them and fails if:
   `min(count, MAX)` loads and stores of the element's width in address order
   (`MAX` of each for a run-time count);
 - `all_eq` calls anything, stores, or is other than one loop with one load of
-  the element's width.
+  the element's width;
+- a split copy whose lengths add up calls anything but `memcpy`, twice, or
+  makes other than three byte loads and three byte stores per part.
 
 usage: codegen_check.py   (from the repository root; needs cargo and the
 llvm-tools component)
@@ -211,9 +213,9 @@ def check_slice(profile):
 
 
 def check_new_forms(where, funcs):
-    """Checks the capped copy and all_eq."""
+    """Checks the capped copy, all_eq and the split copy."""
     checked = 0
-    for name in ("cap_safe_u8_4",):
+    for name in ("split_from_same", "split_to_same", "cap_safe_u8_4"):
         if name not in funcs:
             fail(f"{where}: {name} is missing")
     for name, body in sorted(funcs.items()):
@@ -248,6 +250,12 @@ def check_new_forms(where, funcs):
             fail(f"{where}: {name}: accesses {accesses(body)}, {loops(body)} loops, want one load of {w}")
         checked += 1
 
+    for name in ("split_from_same", "split_to_same"):
+        body = funcs.get(name, [])
+        targets = calls(body)
+        if targets != ["memcpy", "memcpy"] or accesses(body, skip_stack=True) != ([1] * 6, [1] * 6):
+            fail(f"{where}: {name}: calls {targets}, accesses {accesses(body, skip_stack=True)}")
+        checked += 1
     return checked
 
 
@@ -265,7 +273,7 @@ def check_mismatch(profile):
         if re.search(r"4core3fmt|core::fmt", s):
             fail(f"{where}: links {s}")
     funcs = functions(elf)
-    for name in ("cfs_any", "uninit_any"):
+    for name in ("cfs_any", "uninit_any", "split_from_any", "split_to_any"):
         if name not in funcs:
             fail(f"{where}: {name} is missing")
             continue

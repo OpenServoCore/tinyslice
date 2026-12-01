@@ -17,6 +17,8 @@ The routines that serve the longer slices are the program's own choice. The
 | `fn copy_uninit<T: Copy>(dst: &mut [MaybeUninit<T>], src: &[T]) -> &mut [T]` | `<[MaybeUninit<T>]>::write_copy_of_slice` |
 | `unsafe fn copy_nonoverlapping_at_most<T: Copy, const MAX: usize>(src: *const T, dst: *mut T, n: usize)` | `core::ptr::copy_nonoverlapping(src, dst, n.min(MAX))` |
 | `fn copy_at_most<T: Copy, const MAX: usize>(dst: &mut [T], src: &[T]) -> usize` | `<[T]>::copy_from_slice` on the shorter prefix, capped at `MAX` |
+| `fn copy_from_split<T: Copy>(dst: &mut [T], head: &[T], tail: &[T])` | `<[T]>::copy_from_slice` on the two parts of `dst.split_at_mut(head.len())` |
+| `fn copy_to_split<T: Copy>(head: &mut [T], tail: &mut [T], src: &[T])` | `<[T]>::copy_from_slice` from the two parts of `src.split_at(head.len())` |
 | `fn fill<T: Copy>(dst: &mut [T], value: T)` | `<[T]>::fill` |
 | `fn eq(a: &[u8], b: &[u8]) -> bool` | `a == b` |
 | `fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool` | `s.iter().all(\|x\| *x == v)` |
@@ -53,6 +55,11 @@ elements, returns that count and never panics.
 
 `copy_nonoverlapping` uses the same chain with a cap of 3 for its counts of 0 to 3, so `copy_from_slice` and
 `copy_uninit` do too.
+
+`copy_from_split` copies two parts into one slice, and `copy_to_split` copies one slice into two parts. They panic
+when the parts do not add up to the whole, with the same constant message as `copy_from_slice`. Each part is
+copied as `copy_nonoverlapping` copies it, so a part longer than 3 elements is a call to `memcpy`. The split copy
+is meant for code that may call `memcpy`.
 
 `eq` uses the same limit as the copy and calls `memcmp` or `bcmp` above it. `all_eq` and `contains` are plain loops
 at every length, with one load per element and no call. `<[u8]>::contains` goes through a word-at-a-time search in

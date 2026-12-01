@@ -27,4 +27,42 @@ pub unsafe extern "C" fn uninit_any(d: *mut u8, dn: usize, s: *const u8, sn: usi
     tinyslice::copy_uninit(d, s).as_ptr()
 }
 
-probe::keep!(cfs_any, uninit_any);
+#[no_mangle]
+pub unsafe extern "C" fn split_from_any(
+    d: *mut u8,
+    dn: usize,
+    h: *const u8,
+    hn: usize,
+    t: *const u8,
+    tn: usize,
+) {
+    let (d, h, t) = unsafe {
+        (
+            core::slice::from_raw_parts_mut(d, dn),
+            core::slice::from_raw_parts(h, hn),
+            core::slice::from_raw_parts(t, tn),
+        )
+    };
+    tinyslice::copy_from_split(d, h, t);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn split_to_any(
+    h: *mut u16,
+    hn: usize,
+    t: *mut u16,
+    tn: usize,
+    s: *const u16,
+    sn: usize,
+) {
+    let (h, t, s) = unsafe {
+        (
+            core::slice::from_raw_parts_mut(h, hn),
+            core::slice::from_raw_parts_mut(t, tn),
+            core::slice::from_raw_parts(s, sn),
+        )
+    };
+    tinyslice::copy_to_split(h, t, s);
+}
+
+probe::keep!(cfs_any, uninit_any, split_from_any, split_to_any);
