@@ -19,6 +19,7 @@ The routines that serve the longer slices are the program's own choice. The
 | `fn copy_at_most<T: Copy, const MAX: usize>(dst: &mut [T], src: &[T]) -> usize` | `<[T]>::copy_from_slice` on the shorter prefix, capped at `MAX` |
 | `fn copy_from_split<T: Copy>(dst: &mut [T], head: &[T], tail: &[T])` | `<[T]>::copy_from_slice` on the two parts of `dst.split_at_mut(head.len())` |
 | `fn copy_to_split<T: Copy>(head: &mut [T], tail: &mut [T], src: &[T])` | `<[T]>::copy_from_slice` from the two parts of `src.split_at(head.len())` |
+| `fn copy_from_split_at_most<T: Copy, const MAX: usize>(dst: &mut [T], head: &[T], tail: &[T]) -> usize` | `copy_at_most` from the two parts in order, capped at `MAX` in all |
 | `fn fill<T: Copy>(dst: &mut [T], value: T)` | `<[T]>::fill` |
 | `fn eq(a: &[u8], b: &[u8]) -> bool` | `a == b` |
 | `fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool` | `s.iter().all(\|x\| *x == v)` |
@@ -60,6 +61,11 @@ elements, returns that count and never panics.
 when the parts do not add up to the whole, with the same constant message as `copy_from_slice`. Each part is
 copied as `copy_nonoverlapping` copies it, so a part longer than 3 elements is a call to `memcpy`. The split copy
 is meant for code that may call `memcpy`.
+
+`copy_from_split_at_most::<T, MAX>` copies `head` and then `tail` into `dst` and stops at `MAX` elements and at the
+end of `dst`. It returns the count, `min(dst.len(), head.len() + tail.len(), MAX)`, and never panics. Each part is
+copied by the chain of `copy_nonoverlapping_at_most`, so there is no loop and no call, and the code holds up to
+`MAX` copies for each part. It suits a word gathered from the two ends of a ring buffer.
 
 `eq` uses the same limit as the copy and calls `memcmp` or `bcmp` above it. `all_eq` and `contains` are plain loops
 at every length, with one load per element and no call. `<[u8]>::contains` goes through a word-at-a-time search in

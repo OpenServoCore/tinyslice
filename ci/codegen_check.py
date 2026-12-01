@@ -20,7 +20,10 @@ opt-level 3 (`release`) and "s" (`release-s`), disassembles them and fails if:
 - `all_eq` calls anything, stores, or is other than one loop with one load of
   the element's width;
 - a split copy whose lengths add up calls anything but `memcpy`, twice, or
-  makes other than three byte loads and three byte stores per part.
+  makes other than three byte loads and three byte stores per part;
+- the capped copy from two parts calls anything, loops, or makes other than
+  `MAX` loads and `MAX` stores of the element's width per part (`count` of
+  each, at offsets 0 to count - 1, for constant parts that fill the cap).
 
 usage: codegen_check.py   (from the repository root; needs cargo and the
 llvm-tools component)
@@ -249,6 +252,19 @@ def check_new_forms(where, funcs):
         if accesses(body) != ([w], []) or loops(body) != 1:
             fail(f"{where}: {name}: accesses {accesses(body)}, {loops(body)} loops, want one load of {w}")
         checked += 1
+
+    for name, w, cap in (("split_cap_u8_4", 1, 4), ("split_cap_u8_2", 1, 2), ("split_cap_u16_3", 2, 3),
+                         ("split_cap_u32_4", 4, 4)):
+        body = funcs.get(name, [])
+        no_calls(where, name, body)
+        if accesses(body) != ([w] * 2 * cap, [w] * 2 * cap) or loops(body):
+            fail(f"{where}: {name}: accesses {accesses(body)}, {loops(body)} loops, want {2 * cap} of width {w} each")
+        checked += 1
+    body = funcs.get("split_cap_word", [])
+    no_calls(where, "split_cap_word", body)
+    if accesses(body) != ([1] * 4, [1] * 4) or offsets(body, "s") != [0, 1, 2, 3] or loops(body):
+        fail(f"{where}: split_cap_word: accesses {accesses(body)}, stores at {offsets(body, 's')}, {loops(body)} loops")
+    checked += 1
 
     for name in ("split_from_same", "split_to_same"):
         body = funcs.get(name, [])

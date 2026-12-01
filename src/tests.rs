@@ -5,8 +5,8 @@ use std::vec::Vec;
 use core::mem::MaybeUninit;
 
 use crate::{
-    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_nonoverlapping,
-    copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
+    copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
 };
 
 const MAX_N: usize = if cfg!(miri) { 24 } else { 64 };
@@ -236,6 +236,54 @@ fn split_copies_match_the_concatenation() {
     }
     sweep(|i| i as u8);
     sweep(|i| (i as u16).wrapping_mul(0x0101));
+}
+
+fn split_at_most_sweep<T: Copy + PartialEq + core::fmt::Debug, const MAX: usize>(
+    make: fn(usize) -> T,
+) {
+    for hn in 0..=6 {
+        for tn in 0..=6 {
+            for dn in 0..=6 {
+                let head: Vec<T> = (0..hn).map(|i| make(i + 1)).collect();
+                let tail: Vec<T> = (0..tn).map(|i| make(i + 50)).collect();
+                let whole = [&head[..], &tail[..]].concat();
+                let mut buf: Vec<T> = (0..dn + 2).map(|i| make(i + 200)).collect();
+                let mut want = buf.clone();
+                let k = dn.min(hn + tn).min(MAX);
+                want[1..1 + k].copy_from_slice(&whole[..k]);
+                let got = copy_from_split_at_most::<T, MAX>(&mut buf[1..1 + dn], &head, &tail);
+                assert_eq!(got, k, "MAX {MAX} hn {hn} tn {tn} dn {dn}");
+                assert_eq!(buf, want, "MAX {MAX} hn {hn} tn {tn} dn {dn}");
+            }
+        }
+    }
+}
+
+#[test]
+fn copy_from_split_at_most_copies_the_concatenation_up_to_the_cap() {
+    fn every_cap<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+        split_at_most_sweep::<T, 0>(make);
+        split_at_most_sweep::<T, 1>(make);
+        split_at_most_sweep::<T, 2>(make);
+        split_at_most_sweep::<T, 3>(make);
+        split_at_most_sweep::<T, 4>(make);
+    }
+    every_cap(|i| i as u8);
+    every_cap(|i| (i as u16).wrapping_mul(0x0101));
+    every_cap(|i| (i as u32).wrapping_mul(0x0101_0101));
+    every_cap(|i| [i as u8, 0x5A, (i >> 3) as u8]);
+}
+
+#[test]
+fn copy_from_split_at_most_takes_huge_zero_sized_parts() {
+    assert_eq!(
+        copy_from_split_at_most::<(), 4>(huge_zst(), huge_zst(), huge_zst()),
+        4
+    );
+    assert_eq!(
+        copy_from_split_at_most::<(), 3>(&mut [(); 2], &[], huge_zst()),
+        2
+    );
 }
 
 #[test]

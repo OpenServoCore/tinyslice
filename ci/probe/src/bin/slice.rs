@@ -3,7 +3,9 @@
 //! `<form>_<type>_<n>` with n = 1, 2, 3 (a constant count), `rt` (a
 //! run-time count known to be 1..=3), `rt0` (known to be 0..=3) or `any`
 //! (any run-time count). The capped copy is `cap_<type>_<max>_rt` (any
-//! run-time count) and `cap_<type>_<max>_k<n>` (the constant count n).
+//! run-time count) and `cap_<type>_<max>_k<n>` (the constant count n). The
+//! capped copy from two parts is `split_cap_<type>_<max>` on slices of any
+//! length.
 // The probes are only linked and disassembled, never called.
 #![allow(clippy::missing_safety_doc)]
 #![no_std]
@@ -155,6 +157,40 @@ pub unsafe extern "C" fn cap_safe_u8_4(d: *mut u8, dn: usize, s: *const u8, sn: 
         )
     };
     tinyslice::copy_at_most::<u8, 4>(d, s)
+}
+
+macro_rules! split_capped {
+    ($t:ty, $max:literal, $name:ident) => {
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(
+            d: *mut $t,
+            dn: usize,
+            h: *const $t,
+            hn: usize,
+            t: *const $t,
+            tn: usize,
+        ) -> usize {
+            let (d, h, t) = unsafe {
+                (
+                    core::slice::from_raw_parts_mut(d, dn),
+                    core::slice::from_raw_parts(h, hn),
+                    core::slice::from_raw_parts(t, tn),
+                )
+            };
+            tinyslice::copy_from_split_at_most::<$t, $max>(d, h, t)
+        }
+    };
+}
+
+split_capped!(u8, 4, split_cap_u8_4);
+split_capped!(u8, 2, split_cap_u8_2);
+split_capped!(u16, 3, split_cap_u16_3);
+split_capped!(u32, 4, split_cap_u32_4);
+
+/// A word gathered from a 1-byte head and a 3-byte tail.
+#[no_mangle]
+pub extern "C" fn split_cap_word(d: &mut [u8; 4], h: &[u8; 1], t: &[u8; 3]) -> usize {
+    tinyslice::copy_from_split_at_most::<u8, 4>(d, h, t)
 }
 
 #[no_mangle]
@@ -318,4 +354,9 @@ probe::keep!(
     all_eq_u32,
     split_from_same,
     split_to_same,
+    split_cap_u8_4,
+    split_cap_u8_2,
+    split_cap_u16_3,
+    split_cap_u32_4,
+    split_cap_word,
 );
