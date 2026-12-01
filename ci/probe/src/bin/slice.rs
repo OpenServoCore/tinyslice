@@ -6,7 +6,9 @@
 //! run-time count) and `cap_<type>_<max>_k<n>` (the constant count n). The
 //! capped copy from two parts is `split_cap_<type>_<max>` on slices of any
 //! length. The little-endian byte forms are `le_<form>_rt` (a run-time
-//! count or slice length) and `le_<form>_4` (4 bytes).
+//! count or slice length) and `le_<form>_4` (4 bytes). The ring read is
+//! `ring_<n>_const` on a ring of constant length and `ring_<n>_rt` on a ring
+//! of run-time length.
 // The probes are only linked and disassembled, never called.
 #![allow(clippy::missing_safety_doc)]
 #![no_std]
@@ -225,6 +227,24 @@ pub unsafe extern "C" fn le_get_rt(s: *const u8, sn: usize) -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn ring_4_const(ring: &[u8; 512], at: usize) -> u32 {
+    u32::from_le_bytes(tinyslice::ring_array(ring, at))
+}
+
+#[no_mangle]
+pub extern "C" fn ring_2_const(ring: &[u8; 512], at: usize) -> u16 {
+    u16::from_le_bytes(tinyslice::ring_array(ring, at))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ring_4_rt(r: *const u8, n: usize, at: usize) -> u32 {
+    u32::from_le_bytes(tinyslice::ring_array(
+        unsafe { core::slice::from_raw_parts(r, n) },
+        at,
+    ))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn all_eq_u8(p: *const u8, n: usize, v: u8) -> bool {
     tinyslice::all_eq(unsafe { core::slice::from_raw_parts(p, n) }, v)
 }
@@ -396,4 +416,7 @@ probe::keep!(
     le_read_4,
     le_put_rt,
     le_get_rt,
+    ring_4_const,
+    ring_2_const,
+    ring_4_rt,
 );

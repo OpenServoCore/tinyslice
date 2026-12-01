@@ -24,6 +24,7 @@ The routines that serve the longer slices are the program's own choice. The
 | `unsafe fn read_le_bytes(src: *const u8, n: usize) -> u32` | `u32::from_le_bytes` of `min(n, 4)` bytes, zero above them |
 | `fn put_le_bytes(dst: &mut [u8], v: u32) -> usize` | `<[u8]>::copy_from_slice` of `v.to_le_bytes()` on the shorter prefix |
 | `fn get_le_bytes(src: &[u8]) -> u32` | `u32::from_le_bytes` of the first `min(src.len(), 4)` bytes, zero above them |
+| `fn ring_array<const N: usize>(ring: &[u8], at: usize) -> [u8; N]` | `core::array::from_fn(\|i\| ring[(at + i) % ring.len()])` |
 | `fn fill<T: Copy>(dst: &mut [T], value: T)` | `<[T]>::fill` |
 | `fn eq(a: &[u8], b: &[u8]) -> bool` | `a == b` |
 | `fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool` | `s.iter().all(\|x\| *x == v)` |
@@ -79,6 +80,13 @@ chain of byte stores or byte loads with no loop and no call, and nothing goes th
 written as `to_le_bytes` and a slice copy of a run-time count becomes a call to `memcpy` or a copy through the
 stack. The accesses are plain, not volatile. Where the compiler knows the alignment of the address, it may join the
 bytes into one wider access.
+
+`ring_array::<N>` reads `N` bytes of a ring buffer from index `at`, wrapping past the end. Byte `i` is
+`ring[(at + i) & (ring.len() - 1)]`, which is the wrap of `% ring.len()` when the length is a power of two. `N` is
+at most 4, and a larger one fails to compile. The function never panics. The masked index is inside the ring at
+any length, and an empty ring gives zeros. The code is a test for the empty ring and one masked index and one byte
+load per byte, with no loop and no call. On a ring of constant length the test folds away, and the code is the
+same as an indexed read of each byte.
 
 `eq` uses the same limit as the copy and calls `memcmp` or `bcmp` above it. `all_eq` and `contains` are plain loops
 at every length, with one load per element and no call. `<[u8]>::contains` goes through a word-at-a-time search in

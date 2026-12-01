@@ -7,7 +7,7 @@ use core::mem::MaybeUninit;
 use crate::{
     all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
     copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
-    get_le_bytes, put_le_bytes, read_le_bytes, write_le_bytes,
+    get_le_bytes, put_le_bytes, read_le_bytes, ring_array, write_le_bytes,
 };
 
 const MAX_N: usize = if cfg!(miri) { 24 } else { 64 };
@@ -373,4 +373,35 @@ fn le_bytes_on_slices_of_every_length() {
             assert_eq!(get_le_bytes(&buf[1..1 + n]), v & mask, "v {v:#x} n {n}");
         }
     }
+}
+
+fn ring_sweep<const N: usize>() {
+    for len in [1, 2, 4, 8, 16, 512] {
+        let ring = pattern(len, 0x29);
+        let ats =
+            (0..2 * len.min(16) + 4).chain([len - 1, len, len + 1, usize::MAX - 2, usize::MAX]);
+        for at in ats {
+            let want: [u8; N] = core::array::from_fn(|i| ring[at.wrapping_add(i) % len]);
+            assert_eq!(ring_array::<N>(&ring, at), want, "N {N} len {len} at {at}");
+        }
+    }
+    for len in [3, 5, 6, 7] {
+        let ring = pattern(len, 0x47);
+        for at in 0..2 * len + 4 {
+            let want: [u8; N] = core::array::from_fn(|i| ring[(at + i) & (len - 1)]);
+            assert_eq!(ring_array::<N>(&ring, at), want, "N {N} len {len} at {at}");
+        }
+    }
+    for at in [0, 1, usize::MAX] {
+        assert_eq!(ring_array::<N>(&[], at), [0; N], "N {N} empty at {at}");
+    }
+}
+
+#[test]
+fn ring_array_wraps_at_every_start() {
+    ring_sweep::<0>();
+    ring_sweep::<1>();
+    ring_sweep::<2>();
+    ring_sweep::<3>();
+    ring_sweep::<4>();
 }

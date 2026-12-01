@@ -27,7 +27,10 @@ opt-level 3 (`release`) and "s" (`release-s`), disassembles them and fails if:
 - a little-endian byte store or load calls anything, loops, touches the
   stack, makes an access of the other kind or wider than a byte, or makes
   other than 4 accesses at offsets 0 to 3 for a constant count (4 to 8 along
-  the branches of a run-time count).
+  the branches of a run-time count);
+- the ring read calls anything, loops, stores, or makes other than one byte
+  load per byte, or branches on a ring of constant length (one branch, the
+  empty ring, on a ring of run-time length).
 
 usage: codegen_check.py   (from the repository root; needs cargo and the
 llvm-tools component)
@@ -284,6 +287,15 @@ def check_new_forms(where, funcs):
             fail(f"{where}: {name}: loads {loads}, stores {stores} at {offsets(body, kind)}, {loops(body)} loops, "
                  f"want only byte {'stores' if kind == 's' else 'loads'}, {'4 at 0..3' if const else '4 to 8'}, "
                  f"no stack")
+        checked += 1
+
+    for name, n, branches in (("ring_4_const", 4, 0), ("ring_2_const", 2, 0), ("ring_4_rt", 4, 1)):
+        body = funcs.get(name, [])
+        no_calls(where, name, body)
+        b = [mn for _, mn, _ in body if mn.startswith("b") or mn == "j"]
+        if not body or accesses(body) != ([1] * n, []) or loops(body) or len(b) != branches:
+            fail(f"{where}: {name}: accesses {accesses(body)}, branches {b}, {loops(body)} loops, want {n} byte "
+                 f"loads and {branches} branches")
         checked += 1
 
     for name in ("split_from_same", "split_to_same"):

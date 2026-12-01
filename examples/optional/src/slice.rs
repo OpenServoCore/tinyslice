@@ -7,14 +7,14 @@
 pub(crate) use tinyslice::{
     all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
     copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
-    get_le_bytes, put_le_bytes, read_le_bytes, write_le_bytes,
+    get_le_bytes, put_le_bytes, read_le_bytes, ring_array, write_le_bytes,
 };
 
 #[cfg(not(feature = "tinyslice"))]
 pub(crate) use standard::{
     all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
     copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
-    get_le_bytes, put_le_bytes, read_le_bytes, write_le_bytes,
+    get_le_bytes, put_le_bytes, read_le_bytes, ring_array, write_le_bytes,
 };
 
 #[cfg(not(feature = "tinyslice"))]
@@ -134,6 +134,13 @@ mod standard {
         let mut b = [0u8; 4];
         b[..n].copy_from_slice(&src[..n]);
         u32::from_le_bytes(b)
+    }
+
+    #[inline(always)]
+    pub(crate) fn ring_array<const N: usize>(ring: &[u8], at: usize) -> [u8; N] {
+        let () = Cap::<N>::OK;
+        let mask = ring.len().wrapping_sub(1);
+        core::array::from_fn(|i| ring.get(at.wrapping_add(i) & mask).copied().unwrap_or(0))
     }
 
     #[inline(always)]
