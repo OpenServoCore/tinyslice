@@ -5,14 +5,14 @@
 
 #[cfg(feature = "tinyslice")]
 pub(crate) use tinyslice::{
-    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_nonoverlapping,
-    copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
+    copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
 };
 
 #[cfg(not(feature = "tinyslice"))]
 pub(crate) use standard::{
-    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_nonoverlapping,
-    copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
+    copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
 };
 
 #[cfg(not(feature = "tinyslice"))]
@@ -51,6 +51,23 @@ mod standard {
         let (a, b) = dst.split_at_mut(head.len());
         a.copy_from_slice(head);
         b.copy_from_slice(tail);
+    }
+
+    #[inline(always)]
+    pub(crate) fn copy_from_split_at_most<T: Copy, const MAX: usize>(
+        dst: &mut [T],
+        head: &[T],
+        tail: &[T],
+    ) -> usize {
+        let () = Cap::<MAX>::OK;
+        let n = dst
+            .len()
+            .min(MAX)
+            .min(head.len().saturating_add(tail.len()));
+        let h = n.min(head.len());
+        dst[..h].copy_from_slice(&head[..h]);
+        dst[h..n].copy_from_slice(&tail[..n - h]);
+        n
     }
 
     #[inline(always)]

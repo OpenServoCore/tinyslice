@@ -100,6 +100,33 @@ mod tests {
         }
     }
 
+    fn split_capped<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+        for hn in 0..=5 {
+            for tn in 0..=5 {
+                for dn in 0..=5 {
+                    let head = values(hn, make);
+                    let tail = values(tn, |i| make(i + 50));
+                    let whole = [&head[..], &tail[..]].concat();
+                    let mut dst = values(dn, |i| make(i + 100));
+                    let mut want = dst.clone();
+                    let k = dn.min(hn + tn).min(4);
+                    want[..k].copy_from_slice(&whole[..k]);
+                    assert_eq!(
+                        slice::copy_from_split_at_most::<T, 4>(&mut dst, &head, &tail),
+                        k
+                    );
+                    assert_eq!(dst, want);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn split_capped_copy() {
+        split_capped(|i| i as u8);
+        split_capped(|i| i as u32);
+    }
+
     #[test]
     #[should_panic]
     fn copy_from_split_length_mismatch() {

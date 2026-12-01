@@ -103,6 +103,36 @@ pub fn copy_at_most<T: Copy, const MAX: usize>(dst: &mut [T], src: &[T]) -> usiz
     }
 }
 
+/// Copies `head` and then `tail` into `dst`, up to `MAX` elements and up to
+/// the end of `dst`, and returns the count.
+///
+/// The count is `min(dst.len(), head.len() + tail.len(), MAX)`. Each part is
+/// copied as in [`copy_nonoverlapping_at_most`], with no loop and no call. It
+/// never panics. The elements of `dst` past the count keep their values.
+/// `MAX` is at most 4.
+#[inline(always)]
+pub fn copy_from_split_at_most<T: Copy, const MAX: usize>(
+    dst: &mut [T],
+    head: &[T],
+    tail: &[T],
+) -> usize {
+    let d = if dst.len() < MAX { dst.len() } else { MAX };
+    let h = if head.len() < d { head.len() } else { d };
+    let t = if tail.len() < d - h {
+        tail.len()
+    } else {
+        d - h
+    };
+    let p = dst.as_mut_ptr();
+    // SAFETY: `h + t <= dst.len()`, each count is inside its part, and a
+    // `&mut` slice never overlaps a `&` slice.
+    unsafe {
+        copy_nonoverlapping_at_most::<T, MAX>(head.as_ptr(), p, h);
+        copy_nonoverlapping_at_most::<T, MAX>(tail.as_ptr(), p.add(h), t);
+    }
+    h + t
+}
+
 /// Copies all elements of `src` into `dst`.
 ///
 /// It behaves like [`<[T]>::copy_from_slice`](slice::copy_from_slice), and

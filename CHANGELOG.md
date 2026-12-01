@@ -8,3 +8,5 @@
   and no call.
 - `all_eq`, a check that every element of a slice equals one value.
 - `copy_from_split` and `copy_to_split`, a copy between one slice and two parts.
+- `copy_from_split_at_most`, a copy of at most `MAX` elements from two parts into one slice, with no loop and no
+  call.
