@@ -4,7 +4,10 @@ use std::vec::Vec;
 
 use core::mem::MaybeUninit;
 
-use crate::{contains, copy_from_slice, copy_nonoverlapping, copy_uninit, eq, fill};
+use crate::{
+    contains, copy_at_most, copy_from_slice, copy_nonoverlapping, copy_nonoverlapping_at_most,
+    copy_uninit, eq, fill,
+};
 
 const MAX_N: usize = if cfg!(miri) { 24 } else { 64 };
 
@@ -140,4 +143,51 @@ fn contains_matches_slice_contains() {
             assert!(contains(&h, b));
         }
     }
+}
+
+fn copy_at_most_sweep<T: Copy + PartialEq + core::fmt::Debug, const MAX: usize>(
+    make: fn(usize) -> T,
+) {
+    for n in 0..=MAX + 3 {
+        let src: Vec<T> = (0..n + 8).map(|i| make(i * 5 + 3)).collect();
+        let mut dst: Vec<T> = (0..n + 8).map(|i| make(i * 3 + 700)).collect();
+        let mut want = dst.clone();
+        let k = n.min(MAX);
+        want[2..2 + k].copy_from_slice(&src[1..1 + k]);
+        unsafe {
+            copy_nonoverlapping_at_most::<T, MAX>(src.as_ptr().add(1), dst.as_mut_ptr().add(2), n)
+        };
+        assert_eq!(dst, want, "MAX {MAX} n {n}");
+    }
+    for dn in 0..=6 {
+        for sn in 0..=6 {
+            let src: Vec<T> = (0..sn).map(|i| make(i * 7 + 1)).collect();
+            let mut dst: Vec<T> = (0..dn).map(|i| make(i + 900)).collect();
+            let mut want = dst.clone();
+            let k = dn.min(sn).min(MAX);
+            want[..k].copy_from_slice(&src[..k]);
+            assert_eq!(
+                copy_at_most::<T, MAX>(&mut dst, &src),
+                k,
+                "MAX {MAX} dn {dn} sn {sn}"
+            );
+            assert_eq!(dst, want, "MAX {MAX} dn {dn} sn {sn}");
+        }
+    }
+}
+
+fn copy_at_most_every_cap<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+    copy_at_most_sweep::<T, 0>(make);
+    copy_at_most_sweep::<T, 1>(make);
+    copy_at_most_sweep::<T, 2>(make);
+    copy_at_most_sweep::<T, 3>(make);
+    copy_at_most_sweep::<T, 4>(make);
+}
+
+#[test]
+fn copy_at_most_copies_up_to_the_cap() {
+    copy_at_most_every_cap(|i| i as u8);
+    copy_at_most_every_cap(|i| i as u16);
+    copy_at_most_every_cap(|i| (i as u32).wrapping_mul(0x0101_0101));
+    copy_at_most_every_cap(|i| [i as u8, 0x5A, (i >> 3) as u8]);
 }
