@@ -5,7 +5,8 @@
 //! (any run-time count). The capped copy is `cap_<type>_<max>_rt` (any
 //! run-time count) and `cap_<type>_<max>_k<n>` (the constant count n). The
 //! capped copy from two parts is `split_cap_<type>_<max>` on slices of any
-//! length.
+//! length. The little-endian byte forms are `le_<form>_rt` (a run-time
+//! count or slice length) and `le_<form>_4` (4 bytes).
 // The probes are only linked and disassembled, never called.
 #![allow(clippy::missing_safety_doc)]
 #![no_std]
@@ -194,6 +195,36 @@ pub extern "C" fn split_cap_word(d: &mut [u8; 4], h: &[u8; 1], t: &[u8; 3]) -> u
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn le_write_rt(d: *mut u8, v: u32, n: usize) {
+    unsafe { tinyslice::write_le_bytes(d, v, n) }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn le_write_4(d: *mut u8, v: u32) {
+    unsafe { tinyslice::write_le_bytes(d, v, 4) }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn le_read_rt(s: *const u8, n: usize) -> u32 {
+    unsafe { tinyslice::read_le_bytes(s, n) }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn le_read_4(s: *const u8) -> u32 {
+    unsafe { tinyslice::read_le_bytes(s, 4) }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn le_put_rt(d: *mut u8, dn: usize, v: u32) -> usize {
+    tinyslice::put_le_bytes(unsafe { core::slice::from_raw_parts_mut(d, dn) }, v)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn le_get_rt(s: *const u8, sn: usize) -> u32 {
+    tinyslice::get_le_bytes(unsafe { core::slice::from_raw_parts(s, sn) })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn all_eq_u8(p: *const u8, n: usize, v: u8) -> bool {
     tinyslice::all_eq(unsafe { core::slice::from_raw_parts(p, n) }, v)
 }
@@ -359,4 +390,10 @@ probe::keep!(
     split_cap_u16_3,
     split_cap_u32_4,
     split_cap_word,
+    le_write_rt,
+    le_write_4,
+    le_read_rt,
+    le_read_4,
+    le_put_rt,
+    le_get_rt,
 );

@@ -7,6 +7,7 @@ use core::mem::MaybeUninit;
 use crate::{
     all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_from_split_at_most,
     copy_nonoverlapping, copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
+    get_le_bytes, put_le_bytes, read_le_bytes, write_le_bytes,
 };
 
 const MAX_N: usize = if cfg!(miri) { 24 } else { 64 };
@@ -324,4 +325,52 @@ fn copy_to_split_panics_when_a_zero_sized_sum_overflows() {
 #[test]
 fn copy_from_split_takes_zero_sized_parts_that_add_up() {
     copy_from_split(huge_zst(), &[(); 0], huge_zst());
+}
+
+const LE_VALUES: [u32; 4] = [0, 0x0403_0201, 0xFFFF_FFFF, 0x80C0_E0F0];
+
+#[test]
+fn write_le_bytes_stores_the_low_bytes_at_every_offset() {
+    for v in LE_VALUES {
+        for n in 0..=6 {
+            for at in 0..4 {
+                let mut buf = pattern(12, 0x33);
+                let mut want = buf.clone();
+                let k = n.min(4);
+                want[at..at + k].copy_from_slice(&v.to_le_bytes()[..k]);
+                unsafe { write_le_bytes(buf.as_mut_ptr().add(at), v, n) };
+                assert_eq!(buf, want, "v {v:#x} n {n} at {at}");
+            }
+        }
+    }
+}
+
+#[test]
+fn read_le_bytes_loads_the_low_bytes_at_every_offset() {
+    let buf = pattern(12, 0x5D);
+    for n in 0..=6 {
+        for at in 0..4 {
+            let k = n.min(4);
+            let mut le = [0u8; 4];
+            le[..k].copy_from_slice(&buf[at..at + k]);
+            let got = unsafe { read_le_bytes(buf.as_ptr().add(at), n) };
+            assert_eq!(got, u32::from_le_bytes(le), "n {n} at {at}");
+        }
+    }
+}
+
+#[test]
+fn le_bytes_on_slices_of_every_length() {
+    for v in LE_VALUES {
+        for n in 0..=6 {
+            let mut buf = pattern(n + 2, 0x71);
+            let mut want = buf.clone();
+            let k = n.min(4);
+            want[1..1 + k].copy_from_slice(&v.to_le_bytes()[..k]);
+            assert_eq!(put_le_bytes(&mut buf[1..1 + n], v), k, "v {v:#x} n {n}");
+            assert_eq!(buf, want, "v {v:#x} n {n}");
+            let mask = if k == 4 { !0 } else { (1u32 << (8 * k)) - 1 };
+            assert_eq!(get_le_bytes(&buf[1..1 + n]), v & mask, "v {v:#x} n {n}");
+        }
+    }
 }

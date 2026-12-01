@@ -10,3 +10,5 @@
 - `copy_from_split` and `copy_to_split`, a copy between one slice and two parts.
 - `copy_from_split_at_most`, a copy of at most `MAX` elements from two parts into one slice, with no loop and no
   call.
+- `write_le_bytes`, `read_le_bytes`, `put_le_bytes` and `get_le_bytes`, a store and a load of up to 4 little-endian
+  bytes of a `u32` at any address, with no loop and no call.

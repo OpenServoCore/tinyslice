@@ -23,7 +23,11 @@ opt-level 3 (`release`) and "s" (`release-s`), disassembles them and fails if:
   makes other than three byte loads and three byte stores per part;
 - the capped copy from two parts calls anything, loops, or makes other than
   `MAX` loads and `MAX` stores of the element's width per part (`count` of
-  each, at offsets 0 to count - 1, for constant parts that fill the cap).
+  each, at offsets 0 to count - 1, for constant parts that fill the cap);
+- a little-endian byte store or load calls anything, loops, touches the
+  stack, makes an access of the other kind or wider than a byte, or makes
+  other than 4 accesses at offsets 0 to 3 for a constant count (4 to 8 along
+  the branches of a run-time count).
 
 usage: codegen_check.py   (from the repository root; needs cargo and the
 llvm-tools component)
@@ -265,6 +269,22 @@ def check_new_forms(where, funcs):
     if accesses(body) != ([1] * 4, [1] * 4) or offsets(body, "s") != [0, 1, 2, 3] or loops(body):
         fail(f"{where}: split_cap_word: accesses {accesses(body)}, stores at {offsets(body, 's')}, {loops(body)} loops")
     checked += 1
+
+    # Plain accesses: the compiler may order or duplicate them along the
+    # count's branches, so a run-time count is pinned by width and bounds.
+    for name, kind, const in (("le_write_rt", "s", False), ("le_write_4", "s", True), ("le_put_rt", "s", False),
+                              ("le_read_rt", "l", False), ("le_read_4", "l", True), ("le_get_rt", "l", False)):
+        body = funcs.get(name, [])
+        no_calls(where, name, body)
+        loads, stores = accesses(body)
+        used, other = (stores, loads) if kind == "s" else (loads, stores)
+        ok = bool(body) and not other and set(used) == {1} and not loops(body)
+        ok = ok and (sorted(offsets(body, kind)) == [0, 1, 2, 3] if const else 4 <= len(used) <= 8)
+        if not ok or any(re.search(r"\bsp\b", ops) for _, _, ops in body):
+            fail(f"{where}: {name}: loads {loads}, stores {stores} at {offsets(body, kind)}, {loops(body)} loops, "
+                 f"want only byte {'stores' if kind == 's' else 'loads'}, {'4 at 0..3' if const else '4 to 8'}, "
+                 f"no stack")
+        checked += 1
 
     for name in ("split_from_same", "split_to_same"):
         body = funcs.get(name, [])
