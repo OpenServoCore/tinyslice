@@ -1,0 +1,143 @@
+extern crate std;
+
+use std::vec::Vec;
+
+use core::mem::MaybeUninit;
+
+use crate::{contains, copy_from_slice, copy_nonoverlapping, copy_uninit, eq, fill};
+
+const MAX_N: usize = if cfg!(miri) { 24 } else { 64 };
+
+fn pattern(n: usize, seed: u8) -> Vec<u8> {
+    (0..n)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+        .collect()
+}
+
+fn copy_nonoverlapping_sweep<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+    for n in 0..=MAX_N {
+        for d in 0..4 {
+            for s in 0..4 {
+                let src: Vec<T> = (0..n + 8).map(|i| make(i * 7 + 1)).collect();
+                let mut dst: Vec<T> = (0..n + 8).map(|i| make(i * 3 + 500)).collect();
+                let before = dst.clone();
+                unsafe { copy_nonoverlapping(src.as_ptr().add(s), dst.as_mut_ptr().add(d), n) };
+                assert_eq!(&dst[d..d + n], &src[s..s + n], "n {n} d {d} s {s}");
+                assert_eq!(&dst[..d], &before[..d]);
+                assert_eq!(&dst[d + n..], &before[d + n..]);
+            }
+        }
+    }
+}
+
+#[test]
+fn copy_nonoverlapping_every_count_and_offset() {
+    copy_nonoverlapping_sweep(|i| i as u8);
+    copy_nonoverlapping_sweep(|i| i as u16);
+    copy_nonoverlapping_sweep(|i| i as i16);
+    copy_nonoverlapping_sweep(|i| (i as u32).wrapping_mul(0x0101_0101));
+    copy_nonoverlapping_sweep(|i| [i as u8, 0, (i >> 3) as u8]);
+}
+
+fn copy_sweep<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+    for n in 0..=MAX_N {
+        let src: Vec<T> = (0..n).map(|i| make(i + 1)).collect();
+        let mut dst: Vec<T> = (0..n + 4).map(|i| make(i + 900)).collect();
+        let before = dst.clone();
+        copy_from_slice(&mut dst[..n], &src);
+        assert_eq!(&dst[..n], &src[..]);
+        assert_eq!(&dst[n..], &before[n..]);
+
+        let mut raw: Vec<MaybeUninit<T>> = (0..n).map(|_| MaybeUninit::uninit()).collect();
+        let init = copy_uninit(&mut raw, &src);
+        assert_eq!(init, &src[..]);
+        assert_eq!(init.as_ptr(), raw.as_ptr().cast::<T>());
+    }
+}
+
+#[test]
+fn copy_from_slice_every_length() {
+    copy_sweep(|i| i as u8);
+    copy_sweep(|i| i as u16);
+    copy_sweep(|i| i as u32);
+}
+
+#[test]
+fn zero_elements_copy_nothing() {
+    let src = [7u32; 2];
+    let mut dst = [1u32; 2];
+    unsafe { copy_nonoverlapping(src.as_ptr(), dst.as_mut_ptr(), 0) };
+    copy_from_slice(&mut dst[..0], &src[..0]);
+    let mut raw: [MaybeUninit<u32>; 0] = [];
+    assert!(copy_uninit(&mut raw, &src[..0]).is_empty());
+    assert_eq!(dst, [1, 1]);
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_from_slice_panics_on_a_shorter_source() {
+    copy_from_slice(&mut [0u8; 3], &[1, 2]);
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_from_slice_panics_on_a_longer_source() {
+    copy_from_slice(&mut [0u16; 1], &[1, 2]);
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_uninit_panics_on_a_length_mismatch() {
+    let mut raw = [MaybeUninit::<u32>::uninit(); 4];
+    copy_uninit(&mut raw, &[1, 2, 3, 4, 5]);
+}
+
+fn fill_sweep<T: Copy + PartialEq + core::fmt::Debug>(values: &[T], other: T) {
+    for n in 0..=MAX_N {
+        for &v in values {
+            let mut buf: Vec<T> = (0..n + 4).map(|_| other).collect();
+            fill(&mut buf[..n], v);
+            assert!(buf[..n].iter().all(|&x| x == v), "n {n}");
+            assert!(buf[n..].iter().all(|&x| x == other));
+        }
+    }
+}
+
+#[test]
+fn fill_every_length() {
+    fill_sweep(&[0u8, 0x5A, 0xFF], 0x11);
+    fill_sweep(&[0u16, 0x1234, 0xFFFF], 0x1111);
+    fill_sweep(&[0i16, -2, 300], 7);
+    fill_sweep(&[0u32, 0x0102_0304], 9);
+}
+
+#[test]
+fn eq_matches_slice_eq() {
+    for n in 0..=MAX_N {
+        let a = pattern(n, 9);
+        assert!(eq(&a, &a.clone()));
+        if n > 0 {
+            assert!(!eq(&a, &a[..n - 1]));
+            assert!(!eq(&a[..n - 1], &a));
+        }
+        for p in 0..n {
+            let mut b = a.clone();
+            b[p] ^= 0x80;
+            assert!(!eq(&a, &b), "n {n} p {p}");
+            assert!(!eq(&b, &a), "n {n} p {p}");
+        }
+    }
+}
+
+#[test]
+fn contains_matches_slice_contains() {
+    for n in 0..=MAX_N {
+        let h = pattern(n, 17);
+        for byte in [0u8, 17, 48, 0xFF] {
+            assert_eq!(contains(&h, byte), h.contains(&byte), "n {n} byte {byte}");
+        }
+        for &b in &h {
+            assert!(contains(&h, b));
+        }
+    }
+}
