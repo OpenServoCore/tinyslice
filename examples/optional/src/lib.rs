@@ -85,6 +85,34 @@ mod tests {
     }
 
     #[test]
+    fn split_copy() {
+        for hn in 0..=5 {
+            for tn in 0..=5 {
+                let head = values(hn, |i| i as u16);
+                let tail = values(tn, |i| i as u16 + 50);
+                let mut dst = values(hn + tn, |_| 0xEEEE);
+                slice::copy_from_split(&mut dst, &head, &tail);
+                assert_eq!(dst, [&head[..], &tail[..]].concat());
+                let (mut h, mut t) = (values(hn, |_| 0), values(tn, |_| 0));
+                slice::copy_to_split(&mut h, &mut t, &dst);
+                assert_eq!((h, t), (head.clone(), tail.clone()));
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn copy_from_split_length_mismatch() {
+        slice::copy_from_split(&mut [0u8; 4], &[1, 2], &[3]);
+    }
+
+    #[test]
+    #[should_panic]
+    fn copy_to_split_length_mismatch() {
+        slice::copy_to_split(&mut [0u8; 2], &mut [0u8; 2], &[1, 2, 3]);
+    }
+
+    #[test]
     fn all_eq() {
         for n in 0..=6 {
             let mut s = [0i16; 6];

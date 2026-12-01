@@ -5,8 +5,8 @@ use std::vec::Vec;
 use core::mem::MaybeUninit;
 
 use crate::{
-    all_eq, contains, copy_at_most, copy_from_slice, copy_nonoverlapping,
-    copy_nonoverlapping_at_most, copy_uninit, eq, fill,
+    all_eq, contains, copy_at_most, copy_from_slice, copy_from_split, copy_nonoverlapping,
+    copy_nonoverlapping_at_most, copy_to_split, copy_uninit, eq, fill,
 };
 
 const MAX_N: usize = if cfg!(miri) { 24 } else { 64 };
@@ -211,4 +211,69 @@ fn all_eq_matches_iter_all() {
     all_eq_sweep(0xFFu8, 0xFE);
     all_eq_sweep(0i16, -1);
     all_eq_sweep(0x8000_0001u32, 1);
+}
+
+#[test]
+fn split_copies_match_the_concatenation() {
+    fn sweep<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+        for hn in 0..=6 {
+            for tn in 0..=6 {
+                let head: Vec<T> = (0..hn).map(|i| make(i + 1)).collect();
+                let tail: Vec<T> = (0..tn).map(|i| make(i + 50)).collect();
+                let whole = [&head[..], &tail[..]].concat();
+                let mut dst: Vec<T> = (0..hn + tn + 2).map(|i| make(i + 200)).collect();
+                let before = dst.clone();
+                copy_from_split(&mut dst[1..1 + hn + tn], &head, &tail);
+                assert_eq!(&dst[1..1 + hn + tn], &whole[..], "hn {hn} tn {tn}");
+                assert_eq!((dst[0], dst[hn + tn + 1]), (before[0], before[hn + tn + 1]));
+
+                let mut h: Vec<T> = (0..hn).map(|i| make(i + 300)).collect();
+                let mut t: Vec<T> = (0..tn).map(|i| make(i + 400)).collect();
+                copy_to_split(&mut h, &mut t, &whole);
+                assert_eq!((h, t), (head, tail), "hn {hn} tn {tn}");
+            }
+        }
+    }
+    sweep(|i| i as u8);
+    sweep(|i| (i as u16).wrapping_mul(0x0101));
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_from_split_panics_when_the_parts_are_short() {
+    copy_from_split(&mut [0u8; 4], &[1, 2], &[3]);
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_from_split_panics_when_the_parts_are_long() {
+    copy_from_split(&mut [0u16; 2], &[1, 2], &[3]);
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_to_split_panics_when_the_parts_do_not_add_up() {
+    copy_to_split(&mut [0u8; 1], &mut [0u8; 1], &[1, 2, 3]);
+}
+
+fn huge_zst() -> &'static mut [()] {
+    // SAFETY: any length is valid for a zero-sized element.
+    unsafe { core::slice::from_raw_parts_mut(core::ptr::NonNull::dangling().as_ptr(), usize::MAX) }
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_from_split_panics_when_a_zero_sized_sum_overflows() {
+    copy_from_split(&mut [(); 0], huge_zst(), &[()]);
+}
+
+#[test]
+#[should_panic(expected = "lengths differ")]
+fn copy_to_split_panics_when_a_zero_sized_sum_overflows() {
+    copy_to_split(huge_zst(), &mut [(); 1], &[]);
+}
+
+#[test]
+fn copy_from_split_takes_zero_sized_parts_that_add_up() {
+    copy_from_split(huge_zst(), &[(); 0], huge_zst());
 }
