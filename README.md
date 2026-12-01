@@ -4,8 +4,8 @@ Copy, fill, compare and search for short slices, inlined at the call site.
 
 On a small microcontroller a call to `memcpy` costs more than copying a few bytes. The compiler calls it for a
 `copy_from_slice` whenever the length is not a small constant. The functions here copy 1, 2 or 3 elements with
-straight loads and stores at the call site and hand longer slices to the usual routines. They are plain Rust and
-work on every target. The crate is `no_std`, has no dependencies and builds on stable Rust 1.64 and later.
+straight loads and stores at the call site and hand longer slices to the usual routines. The capped copy copies at
+most a fixed count of up to 4 elements and never calls anything. They are plain Rust and work on every target. The crate is `no_std`, has no dependencies and builds on stable Rust 1.64 and later.
 
 The routines that serve the longer slices are the program's own choice. The
 [`tinymem`](https://github.com/OpenServoCore/tinymem) crate holds small linkable ones for bare-metal targets.
@@ -15,6 +15,8 @@ The routines that serve the longer slices are the program's own choice. The
 | `unsafe fn copy_nonoverlapping<T: Copy>(src: *const T, dst: *mut T, n: usize)` | `core::ptr::copy_nonoverlapping` |
 | `fn copy_from_slice<T: Copy>(dst: &mut [T], src: &[T])` | `<[T]>::copy_from_slice` |
 | `fn copy_uninit<T: Copy>(dst: &mut [MaybeUninit<T>], src: &[T]) -> &mut [T]` | `<[MaybeUninit<T>]>::write_copy_of_slice` |
+| `unsafe fn copy_nonoverlapping_at_most<T: Copy, const MAX: usize>(src: *const T, dst: *mut T, n: usize)` | `core::ptr::copy_nonoverlapping(src, dst, n.min(MAX))` |
+| `fn copy_at_most<T: Copy, const MAX: usize>(dst: &mut [T], src: &[T]) -> usize` | `<[T]>::copy_from_slice` on the shorter prefix, capped at `MAX` |
 | `fn fill<T: Copy>(dst: &mut [T], value: T)` | `<[T]>::fill` |
 | `fn eq(a: &[u8], b: &[u8]) -> bool` | `a == b` |
 | `fn contains(haystack: &[u8], byte: u8) -> bool` | `<[u8]>::contains` |
@@ -22,6 +24,9 @@ The routines that serve the longer slices are the program's own choice. The
 ```rust
 let mut reply = [0u16; 3];
 tinyslice::copy_from_slice(&mut reply, &[1, 2, 3]);
+let mut word = [0u8; 4];
+assert_eq!(tinyslice::copy_at_most::<u8, 4>(&mut word, &[7, 8]), 2);
+assert_eq!(word, [7, 8, 0, 0]);
 assert!(tinyslice::contains(&[0x01, 0x05], 0x05));
 ```
 
@@ -34,17 +39,31 @@ disappear.
 
 Up to 3 elements, each element is loaded exactly once and stored exactly once, with one access of its own width:
 a `u32` element is one word load and one word store. This holds for elements no wider than a machine word, on
-every count of 1, 2 or 3, constant or not. Above 3 elements nothing is promised about the accesses: the copy is
-whatever `memcpy` the program links, and the fill is a loop the compiler may turn into `memset`.
+every count of 0 to 3, constant or not. A count of 0 makes no call. Above 3 elements nothing is promised about the
+accesses: the copy is whatever `memcpy` the program links, and the fill is a loop the compiler may turn into
+`memset`.
 
-`eq` uses the same limit and calls `memcmp` or `bcmp` above it. `contains` is a plain loop at every length.
-`<[u8]>::contains` goes through a word-at-a-time search in `core` that is about 200 bytes of code.
+`copy_nonoverlapping_at_most::<T, MAX>` copies the first `min(n, MAX)` elements. A count above `MAX` is not an
+error. `MAX` is at most 4, and a larger one fails to compile. The copy is a chain of tests and copies with no loop
+and no call, and it gives the same one-access promise for every count. The cost of the volatile accesses behind
+that promise is that a constant count does not merge into wider accesses. A constant 2 or 4 bytes is better held
+as an integer or an array. `copy_at_most` is the safe form. It copies the first `min(dst.len(), src.len(), MAX)`
+elements, returns that count and never panics.
+
+`copy_nonoverlapping` uses the same chain with a cap of 3 for its counts of 0 to 3, so `copy_from_slice` and
+`copy_uninit` do too.
+
+`eq` uses the same limit as the copy and calls `memcmp` or `bcmp` above it. `contains` is a plain loop at every
+length, with one load per element and no call. `<[u8]>::contains` goes through a word-at-a-time search in
+`core` that is about 200 bytes of code.
 
 ## Measured on a CH32V006
 
 The inline limit comes from one chip, a WCH CH32V006 (RV32EC with WCH's `Xwchc` extension, 48 MHz, flash with 2
 wait states, no instruction cache). Each cell is a byte copy in clock cycles, the same at every pointer
-alignment. The call columns include the 12 cycles of the call.
+alignment. The call columns include the 12 cycles of the call. The inline column was measured on a copy that
+branches once on the count to the code for that count. The copy in this crate tests the count after each element
+instead, and it has not been measured.
 
 | Bytes | Inline at the call site | Call to a byte loop | Call to an unrolled copy |
 | --- | --- | --- | --- |

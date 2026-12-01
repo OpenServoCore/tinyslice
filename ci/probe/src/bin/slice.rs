@@ -2,7 +2,8 @@
 //! here is provably equal, so nothing in this program can panic. Names:
 //! `<form>_<type>_<n>` with n = 1, 2, 3 (a constant count), `rt` (a
 //! run-time count known to be 1..=3), `rt0` (known to be 0..=3) or `any`
-//! (any run-time count).
+//! (any run-time count). The capped copy is `cap_<type>_<max>_rt` (any
+//! run-time count) and `cap_<type>_<max>_k<n>` (the constant count n).
 // The probes are only linked and disassembled, never called.
 #![allow(clippy::missing_safety_doc)]
 #![no_std]
@@ -119,6 +120,43 @@ counted!(
     uninit_u32_3
 );
 
+macro_rules! capped {
+    ($t:ty, $max:literal, $rt:ident, [$($k:literal $kn:ident),*]) => {
+        #[no_mangle]
+        pub unsafe extern "C" fn $rt(s: *const $t, d: *mut $t, n: usize) {
+            unsafe { tinyslice::copy_nonoverlapping_at_most::<$t, $max>(s, d, n) }
+        }
+        $(
+            #[no_mangle]
+            pub unsafe extern "C" fn $kn(s: *const $t, d: *mut $t) {
+                unsafe { tinyslice::copy_nonoverlapping_at_most::<$t, $max>(s, d, $k) }
+            }
+        )*
+    };
+}
+
+capped!(u8, 2, cap_u8_2_rt, [1 cap_u8_2_k1, 2 cap_u8_2_k2, 3 cap_u8_2_k3]);
+capped!(u8, 3, cap_u8_3_rt, [1 cap_u8_3_k1, 3 cap_u8_3_k3, 5 cap_u8_3_k5]);
+capped!(u8, 4, cap_u8_4_rt, [2 cap_u8_4_k2, 3 cap_u8_4_k3, 4 cap_u8_4_k4, 5 cap_u8_4_k5]);
+capped!(u16, 2, cap_u16_2_rt, [1 cap_u16_2_k1, 3 cap_u16_2_k3]);
+capped!(u16, 3, cap_u16_3_rt, [2 cap_u16_3_k2, 3 cap_u16_3_k3, 4 cap_u16_3_k4]);
+capped!(u16, 4, cap_u16_4_rt, [3 cap_u16_4_k3, 4 cap_u16_4_k4, 6 cap_u16_4_k6]);
+capped!(u32, 2, cap_u32_2_rt, [2 cap_u32_2_k2, 4 cap_u32_2_k4]);
+capped!(u32, 3, cap_u32_3_rt, [1 cap_u32_3_k1, 3 cap_u32_3_k3]);
+capped!(u32, 4, cap_u32_4_rt, [2 cap_u32_4_k2, 4 cap_u32_4_k4, 5 cap_u32_4_k5]);
+
+/// The safe capped form on slices of any length.
+#[no_mangle]
+pub unsafe extern "C" fn cap_safe_u8_4(d: *mut u8, dn: usize, s: *const u8, sn: usize) -> usize {
+    let (d, s) = unsafe {
+        (
+            core::slice::from_raw_parts_mut(d, dn),
+            core::slice::from_raw_parts(s, sn),
+        )
+    };
+    tinyslice::copy_at_most::<u8, 4>(d, s)
+}
+
 /// Both slices cut to the same run-time length: no length check remains.
 #[no_mangle]
 pub unsafe extern "C" fn same_len_any(d: *mut u16, s: *const u16, n: usize) {
@@ -194,4 +232,39 @@ probe::keep!(
     eq_u8_rt,
     eq_u8_3,
     contains_any,
+    cap_u8_2_rt,
+    cap_u8_2_k1,
+    cap_u8_2_k2,
+    cap_u8_2_k3,
+    cap_u8_3_rt,
+    cap_u8_3_k1,
+    cap_u8_3_k3,
+    cap_u8_3_k5,
+    cap_u8_4_rt,
+    cap_u8_4_k2,
+    cap_u8_4_k3,
+    cap_u8_4_k4,
+    cap_u8_4_k5,
+    cap_u16_2_rt,
+    cap_u16_2_k1,
+    cap_u16_2_k3,
+    cap_u16_3_rt,
+    cap_u16_3_k2,
+    cap_u16_3_k3,
+    cap_u16_3_k4,
+    cap_u16_4_rt,
+    cap_u16_4_k3,
+    cap_u16_4_k4,
+    cap_u16_4_k6,
+    cap_u32_2_rt,
+    cap_u32_2_k2,
+    cap_u32_2_k4,
+    cap_u32_3_rt,
+    cap_u32_3_k1,
+    cap_u32_3_k3,
+    cap_u32_4_rt,
+    cap_u32_4_k2,
+    cap_u32_4_k4,
+    cap_u32_4_k5,
+    cap_safe_u8_4,
 );

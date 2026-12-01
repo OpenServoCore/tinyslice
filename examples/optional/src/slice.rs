@@ -4,16 +4,47 @@
 #![allow(dead_code, unused_imports)]
 
 #[cfg(feature = "tinyslice")]
-pub(crate) use tinyslice::{contains, copy_from_slice, copy_nonoverlapping, copy_uninit, eq, fill};
+pub(crate) use tinyslice::{
+    contains, copy_at_most, copy_from_slice, copy_nonoverlapping, copy_nonoverlapping_at_most,
+    copy_uninit, eq, fill,
+};
 
 #[cfg(not(feature = "tinyslice"))]
-pub(crate) use standard::{contains, copy_from_slice, copy_nonoverlapping, copy_uninit, eq, fill};
+pub(crate) use standard::{
+    contains, copy_at_most, copy_from_slice, copy_nonoverlapping, copy_nonoverlapping_at_most,
+    copy_uninit, eq, fill,
+};
 
 #[cfg(not(feature = "tinyslice"))]
 mod standard {
     use core::mem::MaybeUninit;
 
     pub(crate) use core::ptr::copy_nonoverlapping;
+
+    struct Cap<const MAX: usize>;
+
+    impl<const MAX: usize> Cap<MAX> {
+        const OK: () = assert!(MAX <= 4, "the cap is at most 4 elements");
+    }
+
+    #[inline(always)]
+    pub(crate) unsafe fn copy_nonoverlapping_at_most<T: Copy, const MAX: usize>(
+        src: *const T,
+        dst: *mut T,
+        n: usize,
+    ) {
+        let () = Cap::<MAX>::OK;
+        // SAFETY: forwarded, for `min(n, MAX)` elements.
+        unsafe { core::ptr::copy_nonoverlapping(src, dst, n.min(MAX)) }
+    }
+
+    #[inline(always)]
+    pub(crate) fn copy_at_most<T: Copy, const MAX: usize>(dst: &mut [T], src: &[T]) -> usize {
+        let () = Cap::<MAX>::OK;
+        let n = dst.len().min(src.len()).min(MAX);
+        dst[..n].copy_from_slice(&src[..n]);
+        n
+    }
 
     #[inline(always)]
     pub(crate) fn copy_from_slice<T: Copy>(dst: &mut [T], src: &[T]) {

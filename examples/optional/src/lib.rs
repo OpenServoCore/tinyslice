@@ -55,6 +55,35 @@ mod tests {
         slice::copy_uninit(&mut raw, &[1, 2, 3]);
     }
 
+    fn capped<T: Copy + PartialEq + core::fmt::Debug>(make: fn(usize) -> T) {
+        for dn in 0..=6 {
+            for sn in 0..=6 {
+                let src = values(sn, make);
+                let mut dst = values(dn, |i| make(i + 100));
+                let mut want = dst.clone();
+                let k = dn.min(sn).min(3);
+                want[..k].copy_from_slice(&src[..k]);
+                assert_eq!(slice::copy_at_most::<T, 3>(&mut dst, &src), k);
+                assert_eq!(dst, want);
+
+                let mut out = values(sn, |i| make(i + 50));
+                let mut want = out.clone();
+                let k = sn.min(4);
+                want[..k].copy_from_slice(&src[..k]);
+                unsafe {
+                    slice::copy_nonoverlapping_at_most::<T, 4>(src.as_ptr(), out.as_mut_ptr(), sn)
+                };
+                assert_eq!(out, want);
+            }
+        }
+    }
+
+    #[test]
+    fn capped_copy() {
+        capped(|i| i as u8);
+        capped(|i| i as u32);
+    }
+
     #[test]
     fn fill() {
         for n in 0..=8 {

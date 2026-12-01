@@ -7,9 +7,10 @@ use core::ptr::{read_volatile, write_volatile};
 
 /// Copies `n` elements from `src` to `dst`.
 ///
-/// Counts of 1, 2 and 3 are copied at the call site, each element with one
-/// load and one store of its own width. A count of 0 copies nothing and
-/// makes no call. Any other count goes to
+/// Counts of 0 to 3 are copied at the call site, as
+/// [`copy_nonoverlapping_at_most::<T, 3>`](copy_nonoverlapping_at_most) does
+/// it, each element with one load and one store of its own width. A count of
+/// 0 copies nothing and makes no call. Any other count goes to
 /// [`core::ptr::copy_nonoverlapping`], which the compiler turns into a call
 /// to `memcpy` unless the size is a small constant.
 ///
@@ -21,20 +22,84 @@ use core::ptr::{read_volatile, write_volatile};
 #[inline(always)]
 pub unsafe fn copy_nonoverlapping<T: Copy>(src: *const T, dst: *mut T, n: usize) {
     unsafe {
-        match n {
-            0 => {}
-            1 => write_volatile(dst, read_volatile(src)),
-            2 => {
-                write_volatile(dst, read_volatile(src));
-                write_volatile(dst.add(1), read_volatile(src.add(1)));
-            }
-            3 => {
-                write_volatile(dst, read_volatile(src));
-                write_volatile(dst.add(1), read_volatile(src.add(1)));
-                write_volatile(dst.add(2), read_volatile(src.add(2)));
-            }
-            _ => core::ptr::copy_nonoverlapping(src, dst, n),
+        if n <= 3 {
+            copy_nonoverlapping_at_most::<T, 3>(src, dst, n)
+        } else {
+            core::ptr::copy_nonoverlapping(src, dst, n)
         }
+    }
+}
+
+struct Cap<const MAX: usize>;
+
+impl<const MAX: usize> Cap<MAX> {
+    const OK: () = assert!(MAX <= 4, "tinyslice: the cap is at most 4 elements");
+}
+
+/// Copies the first `min(n, MAX)` elements from `src` to `dst`, with no loop
+/// and no call.
+///
+/// Each element is copied with one load and one store of its own width, in
+/// address order. A count above `MAX` copies `MAX` elements. `MAX` is at most
+/// 4, and a larger one fails to compile:
+///
+/// ```compile_fail
+/// let (src, mut dst) = ([0u8; 5], [0u8; 5]);
+/// unsafe { tinyslice::copy_nonoverlapping_at_most::<u8, 5>(src.as_ptr(), dst.as_mut_ptr(), 5) };
+/// ```
+///
+/// # Safety
+///
+/// `src` is valid for reads and `dst` for writes of `min(n, MAX)` elements,
+/// both are aligned for `T`, and the two regions do not overlap.
+#[inline(always)]
+pub unsafe fn copy_nonoverlapping_at_most<T: Copy, const MAX: usize>(
+    src: *const T,
+    dst: *mut T,
+    n: usize,
+) {
+    let () = Cap::<MAX>::OK;
+    // The chain is written out because a loop with the constant bound `MAX`
+    // stays a loop.
+    unsafe {
+        if MAX == 0 || n == 0 {
+            return;
+        }
+        write_volatile(dst, read_volatile(src));
+        if MAX == 1 || n == 1 {
+            return;
+        }
+        write_volatile(dst.add(1), read_volatile(src.add(1)));
+        if MAX == 2 || n == 2 {
+            return;
+        }
+        write_volatile(dst.add(2), read_volatile(src.add(2)));
+        if MAX == 3 || n == 3 {
+            return;
+        }
+        write_volatile(dst.add(3), read_volatile(src.add(3)));
+    }
+}
+
+/// Copies the first `min(dst.len(), src.len(), MAX)` elements of `src` into
+/// `dst` and returns that count.
+///
+/// The copy is the one of [`copy_nonoverlapping_at_most`]. It never panics.
+/// The elements of `dst` past the count keep their values.
+#[inline(always)]
+pub fn copy_at_most<T: Copy, const MAX: usize>(dst: &mut [T], src: &[T]) -> usize {
+    let n = if dst.len() < src.len() {
+        dst.len()
+    } else {
+        src.len()
+    };
+    // SAFETY: `n` is inside both slices, and a `&mut` slice never overlaps a
+    // `&` slice.
+    unsafe { copy_nonoverlapping_at_most::<T, MAX>(src.as_ptr(), dst.as_mut_ptr(), n) };
+    if n < MAX {
+        n
+    } else {
+        MAX
     }
 }
 
