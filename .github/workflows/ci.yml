@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  stable:
+    name: stable
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (stable + clippy + rustfmt + bare-metal targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: riscv32imc-unknown-none-elf, thumbv6m-none-eabi
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo fmt --check
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path ci/probe/Cargo.toml -- --check
+      - name: cargo clippy
+        run: |
+          cargo clippy --workspace --tests -- -D warnings
+          cargo clippy -p tinyslice-optional-example --tests --features tinyslice -- -D warnings
+          for target in riscv32imc-unknown-none-elf thumbv6m-none-eabi; do
+            cargo clippy --target $target -- -D warnings
+          done
+          cargo clippy --manifest-path ci/probe/Cargo.toml --target riscv32imc-unknown-none-elf --bins -- -D warnings
+      # The example's tests run with the feature off and on: the copied module
+      # must behave the same either way.
+      - name: cargo test
+        run: |
+          cargo test --workspace
+          cargo test -p tinyslice-optional-example --features tinyslice
+      - name: cargo doc (warnings and missing docs denied)
+        run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings -W missing_docs
+      - name: cargo package
+        run: |
+          cargo package
+          list=$(cargo package --list)
+          echo "$list"
+          for f in LICENSE-MIT LICENSE-APACHE README.md CHANGELOG.md; do
+            echo "$list" | grep -qx "$f" || { echo "the package is missing $f"; exit 1; }
+          done
+
+  # The action makes 1.64 the default toolchain, so plain `cargo` uses it
+  # together with the targets installed here. The example crate needs a newer
+  # Rust and is not built here.
+  msrv:
+    name: rust 1.64 (rust-version)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.64
+        uses: dtolnay/rust-toolchain@1.64
+        with:
+          targets: riscv32imc-unknown-none-elf, thumbv6m-none-eabi
+      - name: test and build on rust-version
+        run: |
+          cargo --version
+          cargo test -p tinyslice
+          for target in riscv32imc-unknown-none-elf thumbv6m-none-eabi; do
+            cargo build -p tinyslice --target $target
+          done
+
+  miri:
+    name: miri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (nightly + miri)
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo miri test
+        run: |
+          cargo miri test --workspace
+          cargo miri test -p tinyslice-optional-example --features tinyslice
+
+  codegen:
+    name: generated code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (stable + llvm-tools)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+          targets: riscv32imc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+      - name: check the generated code
+        run: python3 ci/codegen_check.py

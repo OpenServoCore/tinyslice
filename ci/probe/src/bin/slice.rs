@@ -1,0 +1,197 @@
+//! One function per tinyslice form, for ci/codegen_check.py. Every length
+//! here is provably equal, so nothing in this program can panic. Names:
+//! `<form>_<type>_<n>` with n = 1, 2, 3 (a constant count), `rt` (a
+//! run-time count known to be 1..=3), `rt0` (known to be 0..=3) or `any`
+//! (any run-time count).
+// The probes are only linked and disassembled, never called.
+#![allow(clippy::missing_safety_doc)]
+#![no_std]
+#![no_main]
+
+use core::mem::MaybeUninit;
+
+use probe as _;
+
+macro_rules! counted {
+    ($t:ty, $c1:ident, $c2:ident, $c3:ident, $rt:ident, $rt0:ident, $any:ident,
+     $f1:ident, $f2:ident, $f3:ident, $frt:ident,
+     $s3:ident, $u3:ident) => {
+        #[no_mangle]
+        pub unsafe extern "C" fn $c1(s: *const $t, d: *mut $t) {
+            unsafe { tinyslice::copy_nonoverlapping(s, d, 1) }
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn $c2(s: *const $t, d: *mut $t) {
+            unsafe { tinyslice::copy_nonoverlapping(s, d, 2) }
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn $c3(s: *const $t, d: *mut $t) {
+            unsafe { tinyslice::copy_nonoverlapping(s, d, 3) }
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn $rt(s: *const $t, d: *mut $t, n: usize) {
+            if n.wrapping_sub(1) < 3 {
+                unsafe { tinyslice::copy_nonoverlapping(s, d, n) }
+            }
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn $rt0(s: *const $t, d: *mut $t, n: usize) {
+            if n <= 3 {
+                unsafe { tinyslice::copy_nonoverlapping(s, d, n) }
+            }
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn $any(s: *const $t, d: *mut $t, n: usize) {
+            unsafe { tinyslice::copy_nonoverlapping(s, d, n) }
+        }
+        #[no_mangle]
+        pub extern "C" fn $f1(d: &mut [$t; 1], v: $t) {
+            tinyslice::fill(d, v)
+        }
+        #[no_mangle]
+        pub extern "C" fn $f2(d: &mut [$t; 2], v: $t) {
+            tinyslice::fill(d, v)
+        }
+        #[no_mangle]
+        pub extern "C" fn $f3(d: &mut [$t; 3], v: $t) {
+            tinyslice::fill(d, v)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn $frt(d: *mut $t, n: usize, v: $t) {
+            if n.wrapping_sub(1) < 3 {
+                tinyslice::fill(unsafe { core::slice::from_raw_parts_mut(d, n) }, v)
+            }
+        }
+        #[no_mangle]
+        pub extern "C" fn $s3(d: &mut [$t; 3], s: &[$t; 3]) {
+            tinyslice::copy_from_slice(d, s)
+        }
+        #[no_mangle]
+        pub extern "C" fn $u3(d: &mut [MaybeUninit<$t>; 3], s: &[$t; 3]) -> *const $t {
+            tinyslice::copy_uninit(d, s).as_ptr()
+        }
+    };
+}
+
+counted!(
+    u8,
+    copy_u8_1,
+    copy_u8_2,
+    copy_u8_3,
+    copy_u8_rt,
+    copy_u8_rt0,
+    copy_u8_any,
+    fill_u8_1,
+    fill_u8_2,
+    fill_u8_3,
+    fill_u8_rt,
+    cfs_u8_3,
+    uninit_u8_3
+);
+counted!(
+    u16,
+    copy_u16_1,
+    copy_u16_2,
+    copy_u16_3,
+    copy_u16_rt,
+    copy_u16_rt0,
+    copy_u16_any,
+    fill_u16_1,
+    fill_u16_2,
+    fill_u16_3,
+    fill_u16_rt,
+    cfs_u16_3,
+    uninit_u16_3
+);
+counted!(
+    u32,
+    copy_u32_1,
+    copy_u32_2,
+    copy_u32_3,
+    copy_u32_rt,
+    copy_u32_rt0,
+    copy_u32_any,
+    fill_u32_1,
+    fill_u32_2,
+    fill_u32_3,
+    fill_u32_rt,
+    cfs_u32_3,
+    uninit_u32_3
+);
+
+/// Both slices cut to the same run-time length: no length check remains.
+#[no_mangle]
+pub unsafe extern "C" fn same_len_any(d: *mut u16, s: *const u16, n: usize) {
+    let (d, s) = unsafe {
+        (
+            core::slice::from_raw_parts_mut(d, n),
+            core::slice::from_raw_parts(s, n),
+        )
+    };
+    tinyslice::copy_from_slice(d, s);
+    let raw =
+        unsafe { core::slice::from_raw_parts_mut(d.as_mut_ptr().cast::<MaybeUninit<u16>>(), n) };
+    tinyslice::copy_uninit(raw, s);
+    tinyslice::fill(d, 7);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_u8_rt(a: *const u8, b: *const u8, n: usize) -> bool {
+    n.wrapping_sub(1) < 3
+        && tinyslice::eq(unsafe { core::slice::from_raw_parts(a, n) }, unsafe {
+            core::slice::from_raw_parts(b, n)
+        })
+}
+
+#[no_mangle]
+pub extern "C" fn eq_u8_3(a: &[u8; 3], b: &[u8; 3]) -> bool {
+    tinyslice::eq(a, b)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn contains_any(h: *const u8, n: usize, b: u8) -> bool {
+    tinyslice::contains(unsafe { core::slice::from_raw_parts(h, n) }, b)
+}
+
+probe::keep!(
+    copy_u8_1,
+    copy_u8_2,
+    copy_u8_3,
+    copy_u8_rt,
+    copy_u8_rt0,
+    copy_u8_any,
+    fill_u8_1,
+    fill_u8_2,
+    fill_u8_3,
+    fill_u8_rt,
+    cfs_u8_3,
+    uninit_u8_3,
+    copy_u16_1,
+    copy_u16_2,
+    copy_u16_3,
+    copy_u16_rt,
+    copy_u16_rt0,
+    copy_u16_any,
+    fill_u16_1,
+    fill_u16_2,
+    fill_u16_3,
+    fill_u16_rt,
+    cfs_u16_3,
+    uninit_u16_3,
+    copy_u32_1,
+    copy_u32_2,
+    copy_u32_3,
+    copy_u32_rt,
+    copy_u32_rt0,
+    copy_u32_any,
+    fill_u32_1,
+    fill_u32_2,
+    fill_u32_3,
+    fill_u32_rt,
+    cfs_u32_3,
+    uninit_u32_3,
+    same_len_any,
+    eq_u8_rt,
+    eq_u8_3,
+    contains_any,
+);

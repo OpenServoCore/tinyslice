@@ -1,0 +1,29 @@
+# Probe programs for ci/codegen_check.py. Built for riscv32imc only. The mem
+# routines they call come from the target's compiler_builtins.
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+test = false
+bench = false
+
+[dependencies]
+tinyslice = { path = "../.." }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.release-s]
+inherits = "release"
+opt-level = "s"
+
+[workspace]
