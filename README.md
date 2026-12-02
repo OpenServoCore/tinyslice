@@ -10,6 +10,30 @@ most a fixed count of up to 4 elements and never calls anything. They are plain 
 The routines that serve the longer slices are the program's own choice. The
 [`tinymem`](https://github.com/OpenServoCore/tinymem) crate holds small linkable ones for bare-metal targets.
 
+## Getting started
+
+The crate is not on crates.io yet, so add it as a git dependency:
+
+```toml
+[dependencies]
+tinyslice = { git = "https://github.com/OpenServoCore/tinyslice" }
+```
+
+Each function is called where the standard form would stand:
+
+```rust
+let mut reply = [0u16; 3];
+tinyslice::copy_from_slice(&mut reply, &[1, 2, 3]);
+let mut word = [0u8; 4];
+assert_eq!(tinyslice::copy_at_most::<u8, 4>(&mut word, &[7, 8]), 2);
+assert!(tinyslice::all_eq(&word[2..], 0));
+assert!(tinyslice::contains(&[0x01, 0x05], 0x05));
+```
+
+A library that keeps the crate optional follows [Use from a library](#use-from-a-library).
+
+## Functions
+
 | Function | Stands in for |
 | --- | --- |
 | `unsafe fn copy_nonoverlapping<T: Copy>(src: *const T, dst: *mut T, n: usize)` | `core::ptr::copy_nonoverlapping` |
@@ -29,15 +53,6 @@ The routines that serve the longer slices are the program's own choice. The
 | `fn eq(a: &[u8], b: &[u8]) -> bool` | `a == b` |
 | `fn all_eq<T: Copy + PartialEq>(s: &[T], v: T) -> bool` | `s.iter().all(\|x\| *x == v)` |
 | `fn contains(haystack: &[u8], byte: u8) -> bool` | `<[u8]>::contains` |
-
-```rust
-let mut reply = [0u16; 3];
-tinyslice::copy_from_slice(&mut reply, &[1, 2, 3]);
-let mut word = [0u8; 4];
-assert_eq!(tinyslice::copy_at_most::<u8, 4>(&mut word, &[7, 8]), 2);
-assert!(tinyslice::all_eq(&word[2..], 0));
-assert!(tinyslice::contains(&[0x01, 0x05], 0x05));
-```
 
 ## Behavior
 
